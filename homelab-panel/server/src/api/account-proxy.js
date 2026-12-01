@@ -81,7 +81,7 @@ const HOME_V1 = new Set(['health', 'ready', 'app', 'messenger', 'notify', 'stati
 /** زیرِ ‎/api‎ این‌ها مالِ خودِ این سرورند. */
 const HOME_ANY = new Set(['v1', 'app', 'messenger', 'notify', 'stations', 'announce', 'admin-gate', 'pump-updates']);
 
-const shopWeb = (p) => /^\/(?:r|kit|store)(?:\/|$)/.test(p);
+const shopWeb = (p) => /^\/(?:r|kit|store|legal|portal)(?:\/|$)/.test(p);
 
 /** آیا این مسیر مالِ سرورِ حساب است؟ (بی توجه به روشن/خاموش بودنِ در) */
 export function accountRoute(urlPath) {
