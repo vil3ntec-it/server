@@ -60,6 +60,8 @@ function hasContent(dir) {
  */
 export function pinSitesRoot() {
   if (getSetting('sites_root', null)) return { pinned: false, reason: 'already_set' };
+  // An explicit root must win over automatic migration of the old default.
+  if (process.env.HLP_SITES_ROOT?.trim()) return { pinned: false, reason: 'explicit_root' };
 
   const legacy = legacySitesRoot();
   if (path.resolve(legacy) === path.resolve(config.sitesRoot)) return { pinned: false, reason: 'same' };
