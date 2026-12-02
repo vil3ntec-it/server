@@ -31,7 +31,7 @@ import {
   accountDataDir, crashInfo, resolveAccountDir, restartAccountServer, stopAccountServer, waitAccountServerExit,
 } from './supervisor.js';
 import { probeAccountServer } from '../api/account-proxy.js';
-import { repoSlug } from '../update/github.js';
+import { repoSlug, githubToken } from '../update/github.js';
 import { usable, versionAt, newer } from './bundle.js';
 
 /** برچسبِ انتشاری که بستهٔ آماده رویش می‌نشیند. */
@@ -41,6 +41,13 @@ export const RELEASE_TAG = 'account-server';
 export const ASSET = 'account-server.tar.gz';
 
 const API = 'https://api.github.com';
+
+function releaseHeaders(accept) {
+  const headers = { accept, 'user-agent': 'control-center' };
+  const token = githubToken();
+  if (token) headers.authorization = 'Bearer ' + token;
+  return headers;
+}
 
 /**
  * پوشه‌ای که بستهٔ دانلودشده در آن می‌نشیند.
@@ -62,7 +69,7 @@ export function installedDir() {
 export async function latest({ fetchImpl = fetch } = {}) {
   try {
     const res = await fetchImpl(`${API}/repos/${repoSlug()}/releases/tags/${RELEASE_TAG}`, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': 'control-center' },
+      headers: releaseHeaders('application/vnd.github+json'),
     });
     if (!res.ok) {
       return res.status === 404
@@ -78,7 +85,9 @@ export async function latest({ fetchImpl = fetch } = {}) {
     return {
       ok: true,
       version: hit ? hit[1] : '',
-      url: asset.browser_download_url,
+      url: Number.isSafeInteger(asset.id) && asset.id > 0
+        ? API + '/repos/' + repoSlug() + '/releases/assets/' + asset.id
+        : asset.browser_download_url,
       size: Number(asset.size) || 0,
       at: body.published_at || '',
     };
@@ -224,7 +233,9 @@ async function downloadTo(file, url, size, fetchImpl) {
   if (size && have > size) { await fsp.rm(file, { force: true }); have = 0; }
   if (size && have === size) { setJob({ got: have, total: size }); return; }
 
-  const headers = { 'user-agent': 'control-center' };
+  const assetPrefix = API + '/repos/' + repoSlug() + '/releases/assets/';
+  const headers = url.startsWith(assetPrefix) && /^\d+$/.test(url.slice(assetPrefix.length))
+    ? releaseHeaders('application/octet-stream') : { 'user-agent': 'control-center' };
   if (have > 0) headers.range = `bytes=${have}-`;
   const res = await fetchImpl(url, { headers });
   if (!res.ok && res.status !== 206) {

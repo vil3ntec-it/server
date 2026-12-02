@@ -41,9 +41,16 @@ jobs:
   bundle:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: vil3ntec-it/shop
+          path: shop-source
+          sparse-checkout: server
+          persist-credentials: false
+          token: ${{ secrets.SHOP_CONTENTS_READ_TOKEN || github.token }}
       - name: گرفتنِ کدِ سرورِ حساب
         run: |
-          git clone --depth 1 https://github.com/vil3ntec-it/shop.git /tmp/shop
+          mv "$GITHUB_WORKSPACE/shop-source" /tmp/shop
           test -f /tmp/shop/server/src/index.js
           #  🤖 باتِ تلگرامِ پمپ در ریپوی پمپ است (telegram-bot/) و افزونهٔ همین سرورِ حساب
           #  است (shop: src/lib/bots.js ⇐ bots/pump/). shopِ تازه بی بات ⇒ ساخت سرخ، تا

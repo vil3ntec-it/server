@@ -43,9 +43,16 @@ jobs:
 
       # سرورِ حسابِ واقعی (ریپوی shop، عمومی) برای test/account-supervisor.mjs:
       # پنل باید بتواند خودش بالا بیاوردش — روی PGlite، بی داکر و بی PostgreSQL.
+      - uses: actions/checkout@v4
+        with:
+          repository: vil3ntec-it/shop
+          path: shop-source
+          sparse-checkout: server
+          persist-credentials: false
+          token: ${{ secrets.SHOP_CONTENTS_READ_TOKEN || github.token }}
       - name: سرورِ حساب — از ریپوی shop
         run: |
-          git clone --depth 1 https://github.com/vil3ntec-it/shop.git /tmp/shop
+          mv "$GITHUB_WORKSPACE/shop-source" /tmp/shop
           cd /tmp/shop/server && npm ci --omit=dev
           # ⚠️ نه HLP_ACCOUNT_DIR: آن را همهٔ پنل‌های آزمونی می‌خوانند و هر کدام
           # یک سرورِ حساب روشن می‌کردند. این نام را فقط خودِ سنجه می‌خواند.
