@@ -10,7 +10,8 @@
 //  ندارد.
 // ---------------------------------------------------------------------------
 import { Router } from 'express';
-import { requireRole } from '../control/roles.js';
+import { requireAuth } from '../auth.js';
+import { requireRole, writeNeedsOperator } from '../control/roles.js';
 import { audit } from '../control/audit.js';
 import { config } from '../config.js';
 import { versionInfo } from '../version.js';
@@ -23,9 +24,31 @@ import { TOOLS, executeAction } from '../agent/tools.js';
 import { runDailyReport, collectDaily, renderDaily } from '../agent/reports.js';
 import { installOllama, installStatus } from '../agent/installer.js';
 import { knowledgeIndex, searchKnowledge } from '../agent/kb.js';
+import { disabledPayload } from '../lib/feature-gate.js';
+import { denyUnlessShellAllowed } from '../lib/shell-owner.js';
+
+const SITE_START_TOOLS = new Set(['restart_site', 'start_site']);
 
 const router = Router();
+/*
+ *  ⛔ نگهبان داخلِ خودِ روتر است، نه فقط در ‎index.js‎ (۱۴۰۵/۰۸/۰۹).
+ *  همین روتر در ‎routes/v1.js‎ زیرِ ‎/api/panel/v1/agent‎ هم سوار است و آن‌جا
+ *  نگهبانِ ‎index.js‎ نبود ⇒ هر کسی در شبکهٔ خانه بی نشست گفت‌وگوها و
+ *  دانسته‌ها را می‌خواند و می‌نوشت و «اقدامِ منتظرِ تأیید» (توقفِ سایت، پاک
+ *  کردنِ لاگ…) را اجرا می‌کرد. دو بار نشستنش روی ‎/api/agent‎ بی‌ضرر است.
+ */
+router.use(requireAuth, writeNeedsOperator);
 const actorOf = (req) => req.user?.username || 'admin';
+
+/*
+ *  ⛔ دستیارِ خاموش (‎HLP_AGENT=0‎، یا پیش‌فرضِ میزبانِ عمومی — src/deploy.js) یعنی
+ *  هیچ کارِ تغییردهنده‌ای هم از این در نمی‌گذرد: نه نصبِ Ollama (پروسهٔ نصب
+ *  روی سرور)، نه کشیدنِ مدل، نه تأییدِ «کارِ» دستیار. خواندنِ وضعیت می‌ماند تا
+ *  صفحه بگوید چرا خاموش است.
+ */
+router.use((req, res, next) => (req.method === 'GET' || config.agent.enabled
+  ? next()
+  : res.status(403).json(disabledPayload('agent'))));
 
 function sse(res) {
   res.status(200);
@@ -180,6 +203,9 @@ router.post('/actions/:id/confirm', async (req, res) => {
   const action = memory.getAction(req.params.id);
   if (!action) return res.status(404).json({ error: 'not_found' });
   if (action.status !== 'pending') return res.status(409).json({ error: 'not_pending', message: 'این اقدام قبلاً تصمیمش گرفته شده' });
+  //  ⛔ (۱.۵۰.۸۶، ۲-۱۱ «الف») روشن/دوباره‌روشن کردنِ سایت فقط مالک — همان مرزِ ‎POST /api/sites/:id/(start|restart)‎؛
+  //  وگرنه کارگزار با تأییدِ پیشنهادِ دستیار همان کار را می‌کرد. اقدام «منتظر» می‌ماند تا مالک تصمیم بگیرد.
+  if (SITE_START_TOOLS.has(action.tool) && !denyUnlessShellAllowed(req, res, 'site.start')) return;
   try {
     const result = await executeAction(action, { decidedBy: actorOf(req) });
     const out = memory.decideAction(action.id, { status: 'done', decidedBy: actorOf(req), result });

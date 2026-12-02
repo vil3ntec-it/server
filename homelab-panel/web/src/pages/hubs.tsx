@@ -10,7 +10,7 @@
 //  می‌روند.
 // ---------------------------------------------------------------------------
 import type { ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app-context';
 import { Tabs } from '../control/ui';
 import Logs from './Logs';
@@ -42,10 +42,26 @@ function Hub({ tabs }: { tabs: Tab[] }) {
   );
 }
 
-/** لاگِ سرور + دفترِ رخدادها (چه کسی چه کاری کرد) */
+/** تنها جای دفترِ یکپارچه (۶-۷) — ماژولِ `audit` ِ بخشِ «فروشگاه» */
+export const AUDIT_HOME = '/shop?tab=audit';
+
+/**
+ * لاگِ سرور + دفترِ رخدادها (چه کسی چه کاری کرد).
+ *
+ * ⛔ (۶-۷) دفترِ **یکپارچه** (هر سه دفتر، صفحه‌بندیِ سمتِ سرور، فقط‌خواندنی، `/api/audit` فقط admin) از ۱.۵۰.۷۴
+ *    یک جا دارد: بخشِ «فروشگاه» (`/shop?tab=audit`). این تب برای مدیر همان‌جا می‌برد (نشانیِ کهنه و
+ *    `/control/audit` کار می‌کنند)؛ نسخهٔ دوم این‌جا ساخته نشود. بقیه مثلِ پیش دفترِ مدیریتِ پنل.
+ */
 export function LogsHub() {
-  const { t } = useApp();
-  return <Hub tabs={[{ id: 'events', label: t('logs'), body: <Logs /> }, { id: 'audit', label: t('ccAudit'), body: <Audit /> }]} />;
+  const { t, can } = useApp();
+  return (
+    <Hub
+      tabs={[
+        { id: 'events', label: t('logs'), body: <Logs /> },
+        { id: 'audit', label: can('admin') ? t('auditUnified') : t('ccAudit'), body: can('admin') ? <Navigate to={AUDIT_HOME} replace /> : <Audit /> },
+      ]}
+    />
+  );
 }
 
 /** نمودارهای زنده + پایش و هشدارها */
@@ -76,9 +92,10 @@ export function DomainsHub() {
 }
 
 /*
- *  ⛔ `PlansHub` و `CustomersHub` در ۱.۵۰.۱۶ به `account/SubscriptionsHub.tsx`
- *     رفتند — «همهٔ اشتراک‌ها داخلِ یک بخش» (خواستهٔ صاحب سامانه). نشانی‌های
- *     `/customers` و `/plans` در App.tsx به تبِ خودشان در `/subscriptions` می‌روند.
+ *  ⛔ `PlansHub` و `CustomersHub` در ۱.۵۰.۱۶ به `SubscriptionsHub` رفتند، و آن
+ *     هم در ۱۴۰۵/۰۸/۰۹ برداشته شد: اشتراکِ هر برنامه در بخشِ خودش
+ *     (`account/AppSubscriptions.tsx`). نشانی‌های `/customers`، `/plans` و
+ *     `/subscriptions` در App.tsx به همان بخش می‌روند.
  */
 
 /**
@@ -88,6 +105,7 @@ export function DomainsHub() {
  *    پنلِ دوم با یک ورودِ دوم — همان سردرگمی‌ای که قرار بود برداشته شود.
  */
 export function AccountServerHub() {
+  const { can } = useApp();
   return (
     <Hub
       tabs={[
@@ -97,7 +115,8 @@ export function AccountServerHub() {
         { id: 'status', label: 'وضعیت و لاگ', body: <AccountServerLog /> },
         { id: 'email', label: 'ایمیل', body: <AccountEmail /> },
         { id: 'smspush', label: 'پیامک و پوش', body: <AccountSmsPush /> },
-        { id: 'audit', label: 'دفترِ ممیزی', body: <AccountAudit /> },
+        //  ⛔ (۶-۷، ۱.۵۰.۷۴) برای مدیر همان دفترِ یکپارچه با «فقط سرورِ حساب» — یک نما، نه دو
+        { id: 'audit', label: 'دفترِ ممیزی', body: can('admin') ? <Navigate to={`${AUDIT_HOME}&source=account`} replace /> : <AccountAudit /> },
       ]}
     />
   );

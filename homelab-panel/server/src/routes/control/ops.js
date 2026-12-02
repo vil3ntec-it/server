@@ -13,6 +13,7 @@ import * as updater from '../../update/github.js';
 import { setSetting, getSetting } from '../../db.js';
 import { guard, fail, withProject, actorOf, num, str, bool, rateLimit } from './_shared.js';
 import { requireRole } from '../../control/roles.js';
+import { denyUnlessShellAllowed } from '../../lib/shell-owner.js';
 
 const router = Router();
 
@@ -230,14 +231,26 @@ router.post(
   })
 );
 
+/*
+ *  ⛔ S19 (۱.۵۰.۸۳): تنظیمِ به‌روزرسانی (شاخه/توکن) و خودِ نصب/برگشت یعنی انتخاب و اجرای کدی که روی همین
+ *  کامپیوتر می‌دود — دقیقاً هم‌ردهٔ ترمینال و «فرمانِ اجرا». پس فقط مالک (یا کلیدِ محلی)؛ از ۱.۵۰.۸۶ **همیشه**
+ *  (تصمیمِ ۲-۲۶ پرسشِ ۲)، نه فقط با کلیدِ `HLP_SHELL_OWNER_ONLY`.
+ *  ⛔ (۱.۵۰.۸۶، ۲-۲۶ پرسشِ ۳) منبع (`repo`) دیگر از پنل عوض نمی‌شود: فقط مخزنِ رسمی، یا ‎HLP_UPDATE_REPO‎ در ‎.env‎
+ *  ِ همین ماشین (`update/github.js` ‎repoSlug‎). همان مقدارِ امروز ⇒ بی اثر؛ هر مقدارِ دیگر ⇒ ‎400 repo_locked‎
+ *  و هیچ چیزِ دیگری از همان درخواست نمی‌نشیند. مالک هرگز بیرون نمی‌ماند.
+ */
 router.post(
   '/update/settings',
   requireRole('admin'),
   guard(async (req, res) => {
-    if (req.body?.repo !== undefined) {
+    if (!denyUnlessShellAllowed(req, res, 'update')) return;
+    if (req.body?.repo !== undefined && req.body.repo !== null && req.body.repo !== '') {
       const repo = str(req.body.repo, 120);
-      if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, 400, 'invalid_repo');
-      setSetting('cc_update_repo', repo);
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, 400, 'invalid_repo');
+      if (repo !== updater.repoSlug()) {
+        auditFromReq(req, 'update.settings', { entity: 'panel', result: 'denied', detail: { repo, reason: 'repo_locked' } });
+        return fail(res, 400, 'repo_locked', 'منبعِ به‌روزرسانی فقط مخزنِ رسمی است؛ برای مخزنِ دیگر یک خطِ HLP_UPDATE_REPO در ‎.env‎ ِ همین کامپیوتر بگذارید');
+      }
     }
     if (req.body?.channel !== undefined) setSetting('cc_update_channel', req.body.channel === 'branch' ? 'branch' : 'release');
     if (req.body?.branch !== undefined) setSetting('cc_update_branch', str(req.body.branch, 80) || 'main');
@@ -267,6 +280,7 @@ router.post(
   requireRole('admin'),
   rateLimit({ windowMs: 600000, max: 6 }),
   guard(async (req, res) => {
+    if (!denyUnlessShellAllowed(req, res, 'update')) return;
     if (!bool(req.body?.confirm)) return fail(res, 400, 'confirmation_required');
     //  ⛔ نصبِ دوم هم‌زمان با اولی راه نمی‌افتد — برگشتن به صفحه و کلیکِ دوباره
     //  همان کارِ در جریان را نشان می‌دهد، نه این‌که از سر شروع کند.
@@ -277,6 +291,7 @@ router.post(
         force: bool(req.body?.force),
         restart: bool(req.body?.restart, true),
       });
+      if (out.reason === 'feature_disabled') return res.status(403).json(out);
       if (out.reason === 'install_running') return res.status(409).json({ error: 'install_running', detail: 'نصب در جریان است', progress: out.progress });
       if (out.reason === 'github_unreachable') return fail(res, 502, 'github_unreachable', out.info?.error);
       res.json(out);
@@ -301,8 +316,10 @@ router.post(
   requireRole('admin'),
   rateLimit({ windowMs: 600000, max: 3 }),
   guard(async (req, res) => {
+    if (!denyUnlessShellAllowed(req, res, 'update')) return;
     if (!bool(req.body?.confirm)) return fail(res, 400, 'confirmation_required');
-    res.json(await updater.rollback({ actor: actorOf(req) }));
+    const out = await updater.rollback({ actor: actorOf(req) });
+    res.status(out.reason === 'feature_disabled' ? 403 : 200).json(out);
   })
 );
 

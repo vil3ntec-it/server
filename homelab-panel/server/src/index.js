@@ -9,11 +9,13 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import express from 'express';
 
-import { config, ensureDirs, SERVER_ROOT } from './config.js';
+import { config, ensureDirs, SERVER_ROOT, deploy } from './config.js';
 import { db, logEvent, pruneEvents, getSetting, setSetting } from './db.js';
 import { pruneSessions } from './auth.js';
+import { issueSetupCode } from './lib/setup-code.js';
 import { setSiteSync, setStations, setIo, getIo } from './state.js';
 import { createSiteSync } from './sitesync/index.js';
 import { createStations } from './stations/index.js';
@@ -35,7 +37,7 @@ import {
   syncTunnelRoutes,
 } from './tunnel.js';
 import { versionInfo, versionLine } from './version.js';
-import { corsMiddleware, isAllowedOrigin, secureHeaders } from './platform/security.js';
+import { corsMiddleware, isAllowedOrigin, secureHeaders, panelCsp, panelCspValue, proxyTrustSetting } from './platform/security.js';
 import { createApiV1 } from './routes/v1.js';
 import { createPublicApi, apiIndex, publicHealth } from './api/public.js';
 import { rateLimit as rateLimitCfg } from './platform/rate-limit.js';
@@ -43,9 +45,11 @@ import { handleValidation } from './platform/validate.js';
 import { siteTunnelEvents, stopAllSiteTunnels } from './site-tunnels.js';
 
 import authRoutes from './routes/auth.js';
+import auditRoutes from './routes/audit.js';
 import dashboardRoutes from './routes/dashboard.js';
 import sitesRoutes from './routes/sites.js';
 import domainsRoutes from './routes/domains.js';
+import appDomainsRoutes from './routes/app-domains.js';
 import filesRoutes from './routes/files.js';
 import logsRoutes from './routes/logs.js';
 import networkRoutes from './routes/network.js';
@@ -57,6 +61,11 @@ import notifyRoutes, { adminRouter as notifyAdminRoutes } from './routes/notify.
 import appRoutes, { adminRouter as appAdminRoutes } from './routes/app.js';
 import codeRoutes, { adminRouter as codeAdminRoutes } from './routes/codes.js';
 import storageRoutes from './routes/storage.js';
+import moveRoutes from './routes/move.js';
+import fleetRoutes, { hubRouter as fleetHubRoutes } from './routes/fleet.js';
+import { startFleetNode, stopFleetNode } from './fleet/node.js';
+import { startPlacement } from './fleet/placement.js';
+import { maintenanceActive } from './fleet/maintenance.js';
 import platformRoutes from './routes/platform.js';
 import agentRoutes from './routes/agent.js';
 import databaseRoutes from './routes/databases.js';
@@ -85,6 +94,8 @@ import { autostartAccountServer, stopAccountServer } from './account/supervisor.
 import accountServerRoutes from './routes/account-server.js';
 import pumpUpdatesAdminRoutes from './routes/pump-updates-admin.js';
 import supportTelegramRoutes from './routes/support-telegram.js';
+import ownerAlertRoutes from './routes/owner-alerts.js';
+import { attachAlertBridge as attachOwnerAlerts } from './notify/owner.js';
 import { markOffline as markTelegramOffline } from './support/telegram-heartbeat.js';
 import { startPoller as startTelegramPoller, stopPoller as stopTelegramPoller } from './support/telegram.js';
 import siteChatsRoutes from './routes/site-chats.js';
@@ -109,9 +120,27 @@ const PUBLIC_DIR = path.join(SERVER_ROOT, 'public');
 const PID_FILE = path.join(config.dataDir, 'panel.pid');
 const CONNECT_PAGE = path.join(SERVER_ROOT, 'src', 'appauth', 'connect.html');
 
+/*
+ *  ⚠️ صفحهٔ اتصال یک `<script>` ِ درون‌خطی دارد؛ CSP ِ پنل آن را با هشِ
+ *  همان اسکریپت اجازه می‌دهد، نه با `'unsafe-inline'` (۶-۶).
+ */
+const CONNECT_SCRIPT_HASHES = (() => {
+  try {
+    const html = fs.readFileSync(CONNECT_PAGE, 'utf8');
+    return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+      .map((m) => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  } catch {
+    return [];
+  }
+})();
+
 /** صفحهٔ راهنمای اتصال — روی هر دو پورت (پنل و پورتِ عمومی) سرو می‌شود */
 function serveConnectPage(req, res) {
   res.setHeader('Cache-Control', 'no-cache');
+  if (res.getHeader('Content-Security-Policy')) {
+    res.setHeader('Content-Security-Policy',
+      panelCspValue(req.headers.host).replace("script-src 'self'", `script-src 'self' ${CONNECT_SCRIPT_HASHES.join(' ')}`));
+  }
   res.sendFile(CONNECT_PAGE);
 }
 
@@ -122,6 +151,19 @@ function serveInstaller(req, res) {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Content-Disposition', 'inline; filename="install.sh"');
   res.type('text/x-shellscript; charset=utf-8').sendFile(file);
+}
+
+/*
+ *  ⛔ نمایهٔ استقرار (src/deploy.js) — تنظیمِ ناامن یعنی پنل **بالا نمی‌آید**،
+ *  نه این‌که با پیامی در لاگ همان‌طور باز بماند: پنلِ بی TLS در اینترنت یا ثبتِ
+ *  پمپِ باز روی سرورِ عمومی چیزی نیست که بعداً کسی بخواند و درست کند.
+ */
+if (deploy.errors.length) {
+  console.error('');
+  console.error(`❌ تنظیمِ استقرار پذیرفته نیست (HLP_DEPLOY=${deploy.profile}) — پنل بالا نمی‌آید:`);
+  for (const e of deploy.errors) console.error(`   • ${e}`);
+  console.error('   راهنما: docs/DEPLOY-ANYWHERE-fa.md');
+  process.exit(78); // EX_CONFIG — ناظرِ سرویس می‌فهمد «دوباره امتحان کردن» فایده ندارد
 }
 
 ensureDirs();
@@ -174,9 +216,13 @@ const app = express();
 app.disable('x-powered-by');
 
 // اگر پشتِ reverse proxy هستیم، Express باید بداند تا req.ip و req.secure درست باشند
-if (config.trustProxy) app.set('trust proxy', true);
+//  ⛔ (۱.۵۰.۸۴) همان «از کدام همتا» ِ `clientIp`: home/vps فقط لوپ‌بک، نه هر دستگاهِ شبکه
+if (config.trustProxy) app.set('trust proxy', proxyTrustSetting());
 
 app.use(secureHeaders);
+//  ⛔ CSP فقط روی پورتِ پنل (۶-۶): پورتِ عمومی صفحه‌های سرورِ حساب و سایت‌ها را
+//  هم سرو می‌کند و قاعدهٔ خودشان را دارند.
+app.use(panelCsp);
 
 /* ── CORS ────────────────────────────────────────────────────────────────────
    پیش از این هر سایتی در دنیا می‌توانست با کوکی و توکنِ کاربر به این سرور
@@ -301,6 +347,8 @@ app.use((req, res, next) => {
   if (req.path === '/api/files/upload' || req.path === '/api/settings/logo') return next();
   // رسانهٔ پشتیبانیِ پمپ (عکس/ویدیو/صدا) خام است — مسیرِ خودش ‎express.raw‎ دارد
   if (/^\/api\/account-admin\/support\/threads\/[^/]+\/media$/.test(req.path)) return next();
+  // بارگذاریِ بانکِ عکس (۱.۵۰.۸۸، ۳-۹) هم بایتِ خام است — مسیرِ خودش ‎express.raw‎ با سقفِ ۲ مگابایت دارد
+  if (/^\/api\/account-admin\/console\/image-bank\/(images|batches\/[^/]+\/files\/[^/]+)$/.test(req.path)) return next();
   // پشتیبانِ پمپ فایلِ خامِ SQLite است، نه JSON — مسیرِ خودش ‎express.raw‎ دارد
   if (/^\/api\/stations\/[^/]+\/backup$/.test(req.path)) return next();
   // رسانهٔ گروهِ پمپ هم خام است — مسیرِ خودش ‎express.raw‎ دارد
@@ -308,7 +356,9 @@ app.use((req, res, next) => {
   // گزارشِ Agent باید خام بماند تا امضایش قابلِ سنجش باشد
   if (req.path.startsWith('/api/control/agent')) return next();
   // پیام‌رسان سقفِ خودش را دارد تا پیام‌های بلند رد نشوند
-  const limit = req.path.startsWith('/api/messenger') ? MSG_LIMIT : '5mb';
+  // «اعلانِ گوشی» (۱.۵۱.۲): کلیدِ Firebase حدودِ ۲٫۳ کیلوبایت است ⇒ سقفِ تنگِ ۶۴ کیلوبایت (‎modules/shop/routes/console-push.js‎؛
+  // بی‌حساسیت به بزرگی/کوچکی و «/» ِ آخر، مثلِ مسیریابیِ اکسپرس — راهِ دور زدنِ سقف نماند)
+  const limit = req.path.startsWith('/api/messenger') ? MSG_LIMIT : /^\/api\/account-admin\/console\/push\/?$/i.test(req.path) ? '64kb' : '5mb';
   express.json({ limit })(req, res, next);
 });
 
@@ -332,10 +382,65 @@ app.get('/health', (req, res) => {
 app.use('/site-updates', siteUpdatesRoutes);
 
 // -------------------------------- API --------------------------------------
+/*
+ *  ⛔ احرازِ دوباره (۶-۵) همان «حدسِ رمز» است، پس سقفِ خودش را **پیش از**
+ *  روترِ `/api/auth` دارد — `authLimiter` ِ پایین پس از روتر سوار است و روی
+ *  مسیرهایی که خودِ روتر جواب می‌دهد نمی‌دود (S13 ِ ممیزی). فقط ناموفق‌ها.
+ */
+const reauthLimiter = rateLimitCfg({
+  name: 'reauth',
+  max: Number(process.env.HLP_REAUTH_RATE_LIMIT ?? 10),
+  windowMs: 15 * 60 * 1000,
+  skipSuccess: true,
+});
+/*
+ *  ⛔ (۱.۵۰.۷۱) و سقفِ **خودِ نشست**: کسی که توکنِ یک نشست را دزدیده و رمز را نمی‌داند، با عوض
+ *  کردنِ IP سقفِ بالا را دور می‌زد و رمز را بی‌پایان حدس می‌زد. کلید = هشِ توکنِ همان درخواست
+ *  (پیش از `requireAuth`، پس بی خواندنِ دیتابیس)؛ فقط ناموفق‌ها.
+ */
+const reauthSessionLimiter = rateLimitCfg({
+  name: 'reauth-session',
+  max: Number(process.env.HLP_REAUTH_SESSION_LIMIT ?? 5),
+  windowMs: 15 * 60 * 1000,
+  skipSuccess: true,
+  key: (req) => {
+    const h = String(req.headers.authorization || '');
+    return h ? `t:${crypto.createHash('sha256').update(h).digest('base64url').slice(0, 24)}` : `ip:${req.ip}`;
+  },
+});
+app.use(['/api/auth/reauth', '/api/panel/v1/auth/reauth'], reauthLimiter, reauthSessionLimiter);
+/*
+ *  ⛔ S13 ِ ممیزی (۱.۵۰.۷۳): «تغییرِ رمز» هم همان حدسِ رمزِ فعلی است با یک نشست. `authLimiter` ِ پایین برای
+ *  ‎/api/auth/change-password‎ پس از روتر سوار بود و هرگز نمی‌دوید — نشستِ دزدیده بی‌سقف حدس می‌زد. همان دو سقفِ
+ *  احرازِ دوباره (IP و خودِ نشست، فقط ناموفق‌ها، یک شمارنده برای هر دو در): پنج حدس برای هر نشست، نه پنج برای هر در.
+ */
+app.use(['/api/auth/change-password', '/api/panel/v1/auth/change-password'], reauthLimiter, reauthSessionLimiter);
+/*
+ *  ⛔ (۱.۵۰.۸۲) «خاموش کردنِ دوعاملی» هم رمزِ فعلی را می‌خواهد و تا ۱.۵۰.۸۱ **هیچ** سقفی نداشت:
+ *  `/reauth` و `change-password` سقفِ نشست+IP گرفتند ولی `totp/disable` نه — پس نشستِ دزدیده‌شده
+ *  رمزِ صاحبِ حساب را از این در بی‌پایان حدس می‌زد (۴۰۰ ِ `wrong_password`، بی ۴۲۹، بی سوزاندنِ کد).
+ *  همان دو سقف، با سطلِ جدا تا بودجهٔ درهای دیگر را نخورد؛ فقط ناموفق‌ها، پس خاموش کردنِ درست قفل نمی‌کند.
+ */
+const totpDisableLimiter = rateLimitCfg({ name: 'totp-disable', max: Number(process.env.HLP_REAUTH_RATE_LIMIT ?? 10), windowMs: 15 * 60 * 1000, skipSuccess: true });
+const totpDisableSessionLimiter = rateLimitCfg({
+  name: 'totp-disable-session',
+  max: Number(process.env.HLP_REAUTH_SESSION_LIMIT ?? 5),
+  windowMs: 15 * 60 * 1000,
+  skipSuccess: true,
+  key: (req) => {
+    const h = String(req.headers.authorization || '');
+    return h ? `t:${crypto.createHash('sha256').update(h).digest('base64url').slice(0, 24)}` : `ip:${req.ip}`;
+  },
+});
+app.use(['/api/auth/totp/disable', '/api/panel/v1/auth/totp/disable'], totpDisableLimiter, totpDisableSessionLimiter);
 app.use('/api/auth', authRoutes);
+//  دفترِ رخدادِ یکپارچه (۶-۷) — فقط‌خواندنی، فقط admin؛ نگهبان داخلِ خودِ روتر
+app.use('/api/audit', auditRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/sites', sitesRoutes);
 app.use('/api/domains', domainsRoutes);
+//  (۱.۵۰.۹۹) دامنه‌های هر برنامه — فقط مالک، هر تغییر با احرازِ دوباره و دفتر
+app.use('/api/app-domains', appDomainsRoutes);
 app.use('/api/files', filesRoutes);
 app.use('/api/logs', logsRoutes);
 app.use('/api/network', networkRoutes);
@@ -379,6 +484,11 @@ app.use('/api/codes', codeRoutes);
 app.use('/api/codes-admin', codeAdminRoutes);
 // کتابخانه: یک جای مرتب برای سایت‌ها، برنامه‌ها، پشتیبان‌ها و فایل‌های موقت
 app.use('/api/storage', storageRoutes);
+//  جابه‌جایی به کامپیوترِ دیگر (۱.۵۰.۹۳) — نگهبان داخلِ خودِ روتر (مالک + احرازِ دوباره؛ نصبِ تازه: مرزِ ‎/setup‎)
+app.use('/api/move', moveRoutes);
+//  «سرورهای من» (۱.۵۰.۹۴): درِ امضاشدهٔ گره‌ها پیش از درِ مالک — src/routes/fleet.js
+app.use('/api/fleet/hub', fleetHubRoutes);
+app.use('/api/fleet', fleetRoutes);
 // زیرساخت: خودترمیمی، وضعیت، پشتیبان و دستیار — همان چیزی که «vill3n» صدا می‌زند
 app.use('/api/platform', platformRoutes);
 // دستیارِ هوشمند — فقط پورتِ پنل؛ خواندن برای همه، گفت‌وگو و تأیید دستِ‌کم operator
@@ -386,6 +496,8 @@ app.use('/api/agent', requireAuth, writeNeedsOperator, agentRoutes);
 app.use('/api/account-server', accountServerRoutes);
 app.use('/api/pump-updates-admin', pumpUpdatesAdminRoutes);
 app.use('/api/support-telegram', supportTelegramRoutes);
+//  دروازهٔ پیام به مالک (۱.۵۳.۰): تنظیم، شمارِ امروز و دفترِ همهٔ هشدارها — فقط مدیر
+app.use('/api/owner-alerts', ownerAlertRoutes);
 app.use('/api/site-chats', siteChatsRoutes);
 // دیتابیس‌های کاربر (MySQL/MariaDB و PostgreSQL) — رمز در گاوصندوق می‌ماند
 app.use('/api/databases', databaseRoutes);
@@ -482,6 +594,26 @@ if (fs.existsSync(PUBLIC_DIR)) {
 // ورودیِ بد باید ۴۰۰ بدهد نه ۵۰۰ — و ۵۰۰ نباید جزئیاتِ داخلی لو بدهد
 app.use(handleValidation);
 
+/*
+ *  ⛔ (۱.۵۰.۸۳) خطای تجزیهٔ بدنه (body-parser): بدنهٔ JSON ِ خراب یا بزرگ‌تر از سقف. تا امروز به هندلرِ ۵۰۰ می‌رسید
+ *  که `err.message` را هم در پاسخ و هم در دفترِ رخداد (که viewer می‌خواند) می‌گذاشت — و پیامِ body-parser تکه‌ای از
+ *  **خودِ بدنه** را دارد (مثلاً نیمی از یک فیلدِ رمز). حالا پیامِ ثابت: ‎400 bad_json‎ یا ‎413 payload_too_large‎،
+ *  و در لاگ فقط «نامعتبر/بزرگ» — نه تکهٔ بدنه.
+ */
+app.use((err, req, res, next) => {
+  const type = String(err?.type || '');
+  const parseFail = (err instanceof SyntaxError && (err.status === 400 || err.statusCode === 400) && 'body' in err)
+    || ['entity.parse.failed', 'entity.verify.failed', 'charset.unsupported', 'encoding.unsupported', 'request.aborted', 'request.size.invalid'].includes(type);
+  const tooBig = type === 'entity.too.large';
+  if (!parseFail && !tooBig) return next(err);
+  logEvent('warn', 'panel', `${req.method} ${req.path} → بدنهٔ درخواست ${tooBig ? 'بزرگ‌تر از سقف بود' : 'JSON ِ معتبر نبود'}`);
+  if (res.headersSent) return next(err);
+  return res.status(tooBig ? 413 : 400).json({
+    error: tooBig ? 'payload_too_large' : 'bad_json',
+    message: tooBig ? 'بدنهٔ درخواست از سقفِ مجاز بزرگ‌تر است' : 'بدنهٔ درخواست JSON ِ معتبر نیست',
+  });
+});
+
 app.use((err, req, res, next) => {
   logEvent('error', 'panel', `${req.method} ${req.path} → ${err.message}`);
   if (res.headersSent) return next(err);
@@ -520,8 +652,11 @@ const { server: httpServer, secure: panelSecure } = createServer();
 //  پنل روی کارتِ شبکه هم گوش می‌دهد تا برنامهٔ پمپ و گوشیِ کارمند برسند؛
 //  این نگهبان نمی‌گذارد همان در به اینترنت باز شود. ‎HLP_PANEL_LAN_ONLY=0‎
 //  خاموشش می‌کند و ‎HLP_PANEL_NETS‎ شبکهٔ خانهٔ غیرعادی را می‌افزاید.
-if ((process.env.HLP_PANEL_LAN_ONLY ?? '1') !== '0') {
+//  ⚠️ «شبکهٔ خانه» به تفکیکِ نمایه است (src/deploy.js): home همان فهرستِ امروز؛
+//  vps فقط خودِ سرور و Tailscale؛ paas فقط خودِ کانتینر.
+if (deploy.panel.guard) {
   guardServer(httpServer, {
+    base: deploy.panel.nets,
     log: (from) => logEvent('warn', 'panel', `اتصال به پنل از بیرونِ شبکهٔ خانه بسته شد: ${from}`),
   });
 }
@@ -540,7 +675,7 @@ if (panelSecure && config.tls.redirectHttp) {
     console.warn(`⚠️  شنوندهٔ تغییرِ مسیرِ http بالا نیامد (${e.code}) — https خودش کار می‌کند.`);
     redirectServer = null;
   });
-  if ((process.env.HLP_PANEL_LAN_ONLY ?? '1') !== '0') guardServer(redirectServer);
+  if (deploy.panel.guard) guardServer(redirectServer, { base: deploy.panel.nets });
   redirectServer.listen(redirectPort, config.host);
 }
 export const scheme = panelSecure ? 'https' : 'http';
@@ -625,7 +760,7 @@ if (siteSync && config.siteSync.port && config.siteSync.port !== config.port) {
   // پنل، فایل‌منیجر و کنترل پروسه‌ها هرگز به اینترنت درز نمی‌کنند.
   const publicApp = express();
   publicApp.disable('x-powered-by');
-  if (config.trustProxy) publicApp.set('trust proxy', true);
+  if (config.trustProxy) publicApp.set('trust proxy', proxyTrustSetting());
   publicApp.use(secureHeaders);
   publicApp.use((req, res, next) => {
     // این پورت عمداً عمومی است (اپ‌ها از اینترنت می‌آیند) ولی بدونِ credentials
@@ -811,6 +946,8 @@ siteTunnelEvents.on('change', (payload) => {
   } catch { /* هنوز کسی وصل نیست */ }
 });
 
+//  هشدارهای مرکز فرمان به دروازهٔ پیامِ مالک (فقط تغییرِ حال، تکرار و سقف و ساعتِ آرام همان‌جا)
+attachOwnerAlerts();
 // مرکز فرمان: هشدارها و نتیجهٔ بررسی‌ها زنده به پنل می‌روند
 alertEvents.on('alert', (payload) => {
   try {
@@ -838,7 +975,8 @@ monitorEvents.on('result', ({ monitor, result }) => {
   } catch { /* هنوز کسی وصل نیست */ }
 });
 // ۲.۹) کشفِ خودکار — تا اپ‌ها بدونِ دانستنِ IP سرور را پیدا کنند
-if ((process.env.HLP_DISCOVERY ?? '1') !== '0') startDiscovery();
+//  روی میزبانِ عمومی شبکهٔ خانه‌ای نیست که پخشِ UDP در آن معنا داشته باشد (src/deploy.js)
+if (deploy.features.discovery) startDiscovery();
 
 // ۲.۹۵) پشتیبانِ زمان‌بندی‌شده — اگر کاربر روشنش کرده باشد.
 // با موتورِ اتوماسیون، پشتیبانِ روزانه/هفتگی کارِ همان موتور است (backup-daily،
@@ -916,7 +1054,9 @@ async function main() {
   }
 
   ensureSitesRoot();
-  await autostartAll();
+  //  ⛔ (۱.۵۰.۹۴) در حالتِ نگه‌داری («سرورهای من») هیچ سایتی خودکار روشن نمی‌شود — src/fleet/maintenance.js
+  if (!maintenanceActive()) await autostartAll();
+  else console.log('  🛠️  حالتِ نگه‌داری روشن است — سایت‌ها، تونل و سرورِ حساب خودکار روشن نمی‌شوند (سرورهای من)');
 
   // ── مرکز فرمان ──────────────────────────────────────────────────────────
   // سرورِ خانگی (همین کامپیوتر) یک‌بار خودش ثبت می‌شود؛ بعد فهرستِ هدف‌های
@@ -989,7 +1129,7 @@ async function main() {
     //  روی PGlite، بی داکر و بی PostgreSQL — و بعد دوباره می‌پرسد.
     (async () => {
       let acct = await probeAccountServer().catch(() => ({ enabled: true, up: false }));
-      if (acct.enabled && !acct.up) {
+      if (acct.enabled && !acct.up && !maintenanceActive()) {
         const started = await autostartAccountServer({ probe: () => probeAccountServer() });
         if (started.ok && started.reason !== 'external') {
           //  چند ثانیه تا PGlite باز شود و migration بدود
@@ -1037,16 +1177,35 @@ async function main() {
       console.log('        دیدن و تنظیمش: پنل ← «کدهای شش‌رقمی».');
     }
     console.log('');
+    if (!deploy.home) {
+      console.log(`  🧭 نمایهٔ استقرار: ${deploy.profile}`);
+      const off = Object.entries(deploy.features).filter(([, on]) => !on).map(([k]) => k);
+      if (off.length) console.log(`     خاموش روی این میزبان: ${off.join(' · ')}`);
+      console.log(`     درِ پنل: ${deploy.panel.public ? `عمومی پشتِ ${deploy.panel.url} (ورود فقط با کدِ دومرحله‌ای)` : `فقط ${deploy.panel.netsName === 'tailscale' ? 'خودِ سرور و Tailscale' : deploy.panel.netsName === 'loopback' ? 'خودِ سرور' : 'شبکهٔ خصوصی'}`}`);
+    }
+    for (const w of deploy.warnings) {
+      console.log(`  ⚠️  ${w}`);
+      logEvent('warn', 'panel', `استقرار: ${w}`);
+    }
     console.log(`  پوشهٔ داده:  ${config.dataDir}`);
     console.log(`  ریشهٔ سایت‌ها: ${sitesRoot()}`);
     console.log('==============================================================');
     console.log('');
+    //  ⛔ (۱.۵۰.۸۵) تا نخستین مدیر نیست، ساختنش از دستگاهِ دیگرِ شبکه کدِ یک‌بار می‌خواهد؛ کد فقط
+    //  همین‌جا (کنسول/لاگِ سرور، ترمینالِ برنامهٔ ویندوز) دیده می‌شود — نه در دفتر و نه روی دیسک.
+    //  مدیرِ محیطِ نصب (install.sh/داکر) از قبل ساخته شده ⇒ هیچ کدی ساخته نمی‌شود. `lib/setup-code.js`
+    if (!isInitialized()) issueSetupCode();
     logEvent('info', 'panel', `پنل روی پورت ${config.port} اجرا شد`);
+    //  «سرورهای من»: اگر این نصب گرهٔ مرکزی است، تپشِ بیرون‌رو (src/fleet/node.js)
+    try { startFleetNode(); } catch (e) { console.warn(`⚠️  سرورهای من: ${e.message}`); }
+    //  (۱.۵۰.۹۵) «این برنامه روی کدام سرور»: کارهای نیمه‌کاره ادامه یا برگشت، کارگاه پاک (src/fleet/placement.js)
+    try { startPlacement(); } catch (e) { console.warn(`⚠️  جابه‌جاییِ برنامه‌ها: ${e.message}`); }
 
     // تونل اینترنتی: به‌صورت پیش‌فرض روشن است تا سایت از هر دستگاهی وصل شود.
     // برای خاموش کردن، در پنل دکمه‌اش را بزنید یا HLP_TUNNEL=0 بگذارید.
+    //  HLP_TUNNEL همان معنای قدیم؛ روی میزبانِ عمومی پیش‌فرض خاموش — Caddy جلوست (src/deploy.js)
     const tunnelWanted =
-      (process.env.HLP_TUNNEL ?? '1') !== '0' && getSetting('tunnel_autostart', true) !== false;
+      deploy.features.tunnel && getSetting('tunnel_autostart', true) !== false && !maintenanceActive();
     if (siteSync && tunnelWanted) {
       /*
        *  پیش از راه‌اندازی، شناسهٔ تونلِ داخلِ config.yml با حسابِ Cloudflare
@@ -1097,6 +1256,7 @@ async function shutdown(signal) {
   stopTelegramPoller();
   try { await markTelegramOffline(signal === 'SIGINT' ? 'برنامه بسته شد' : 'خاموش‌سازی یا ری‌استارت'); } catch { /* بی‌خیال */ }
   clearInterval(housekeeping);
+  try { stopFleetNode(); } catch { /* بی‌خیال */ }
   stopCollector();
   stopWinSampler();
   try {

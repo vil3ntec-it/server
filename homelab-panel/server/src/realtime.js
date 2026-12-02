@@ -7,9 +7,10 @@ import { processEvents } from './sites/process.js';
 import { getHistory, setViewers } from './metrics/index.js';
 import { listSites } from './sites/registry.js';
 import { getSiteSync } from './state.js';
-import { userRole } from './auth.js';
+import { userRole, liveSessionUser, freshUntil } from './auth.js';
 import { audit } from './lib/audit.js';
 import * as terminal from './system/terminal.js';
+import { shellAllowed, OWNER_ONLY_MESSAGE } from './lib/shell-owner.js';
 
 // تبی که پشت پنجره رفته «بیننده» حساب نمی‌شود؛ سرور برای آن کاری انجام نمی‌دهد
 function countViewers(io) {
@@ -27,9 +28,11 @@ export function attachRealtime(httpServer) {
   });
 
   io.use((socket, next) => {
-    const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+    //  ⛔ فقط از `auth` ِ دست‌دادن، نه `?token=` ِ نشانی (۶-۶): نشانیِ
+    //  وب‌سوکت در لاگِ پراکسی می‌نشیند. رابطِ وب از روزِ اول `auth` می‌فرستد.
+    const token = socket.handshake.auth?.token;
     const user = token ? verifyToken(String(token)) : null;
-    if (!user) return next(new Error('unauthorized'));
+    if (!user || user.mustChangePassword) return next(new Error('unauthorized'));
     socket.data.user = user;
     next();
   });
@@ -66,9 +69,30 @@ export function attachRealtime(httpServer) {
      *  هم باید فوراً بی‌اثر شود — نه بعد از انقضای توکن.
      */
     const isAdmin = () => userRole(socket.data.user?.id) === 'admin';
+    /*
+     *  ⛔ (۱.۵۰.۷۱) نشستِ همین اتصال هنوز زنده است؟ — نقش از دیتابیس خوانده می‌شد ولی نشست نه:
+     *  پس از «خروج از همه»، بستنِ حساب یا `vill3n owner-reset` وب‌سوکتِ بازِ نشستِ باطل‌شده هنوز
+     *  فرمان اجرا می‌کرد. نشستِ مرده ⇒ ترمینال بسته و اتصال قطع.
+     */
+    const alive = () => {
+      if (liveSessionUser(socket.data.user)) return true;
+      if (socket.data.termId) terminal.close(socket.data.termId);
+      socket.data.termId = null;
+      setImmediate(() => socket.disconnect(true));
+      return false;
+    };
 
     socket.on('term:open', (_payload, ack) => {
+      if (!alive()) return ack?.({ ok: false, error: 'unauthorized' });
       if (!isAdmin()) return ack?.({ ok: false, error: 'forbidden' });
+      //  ⛔ S19 (۱.۵۰.۸۶، همیشه): پوسته فقط مالک یا کلیدِ محلی (lib/shell-owner.js)
+      if (!shellAllowed(socket.data.user)) {
+        audit({ user: socket.data.user, ip: socket.handshake.address }, 'panel.shell.owner_only', { target: 'terminal', ok: false });
+        return ack?.({ ok: false, error: 'owner_only', message: OWNER_ONLY_MESSAGE });
+      }
+      //  ⛔ ترمینال = اجرای هر فرمانی روی این کامپیوتر ⇒ همان احرازِ دوبارهٔ کارِ حساس (۶-۵):
+      //  نشستِ دزدیده‌شده یا مرورگرِ بازِ رهاشده بی رمزِ ده دقیقهٔ اخیر پوسته نمی‌گیرد.
+      if (!(freshUntil(socket.data.user?.sessionId) > Date.now())) return ack?.({ ok: false, error: 'reauth_required' });
       const res = terminal.create({
         userId: socket.data.user?.id,
         username: socket.data.user?.username,
@@ -78,7 +102,9 @@ export function attachRealtime(httpServer) {
     });
 
     socket.on('term:run', async (payload, ack) => {
+      if (!alive()) return ack?.({ ok: false, error: 'unauthorized' });
       if (!isAdmin()) return ack?.({ ok: false, error: 'forbidden' });
+      if (!shellAllowed(socket.data.user)) return ack?.({ ok: false, error: 'owner_only', message: OWNER_ONLY_MESSAGE });
       const id = socket.data.termId;
       const command = String(payload?.command ?? '');
       if (!id) return ack?.({ ok: false, error: 'no_session' });
@@ -97,7 +123,9 @@ export function attachRealtime(httpServer) {
     });
 
     socket.on('term:interrupt', (_payload, ack) => {
+      if (!alive()) return ack?.({ ok: false, error: 'unauthorized' });
       if (!isAdmin()) return ack?.({ ok: false, error: 'forbidden' });
+      if (!shellAllowed(socket.data.user)) return ack?.({ ok: false, error: 'owner_only', message: OWNER_ONLY_MESSAGE });
       ack?.(terminal.interrupt(socket.data.termId));
     });
 
@@ -122,6 +150,27 @@ export function attachRealtime(httpServer) {
   processEvents.on('status', async (entry) => {
     io.emit('site:status', entry);
   });
+
+  /*
+   *  ⛔ (۱.۵۰.۷۱) بازبینیِ دوره‌ایِ همهٔ اتصال‌ها: نشستی که دیگر نیست (خروج از همه، بستن یا تغییرِ
+   *  نقش، `vill3n owner-reset`، انقضا) نه نمودار و لاگِ زنده می‌گیرد، نه ترمینالِ بازش می‌ماند —
+   *  حتی اگر خودش هیچ پیامی نفرستد. هر بار یک SELECT ِ کوچک برای هر اتصال (پنلِ خانگی، چند تب).
+   */
+  const revalidateMs = Math.max(200, Number(process.env.HLP_WS_REVALIDATE_MS) || 15_000);
+  const sweep = setInterval(() => {
+    for (const socket of io.of('/').sockets.values()) {
+      try {
+        if (liveSessionUser(socket.data.user)) continue;
+      } catch {
+        continue; //  دیتابیس لحظه‌ای قفل بود — دورِ بعد
+      }
+      if (socket.data.termId) terminal.close(socket.data.termId);
+      socket.data.termId = null;
+      socket.disconnect(true);
+    }
+  }, revalidateMs);
+  sweep.unref?.();
+  httpServer.on('close', () => clearInterval(sweep));
 
   return io;
 }

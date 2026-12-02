@@ -45,6 +45,10 @@ for (const [p, want] of [
   ['/api/v1/auth/login', true],
   ['/api/v1/admin/login', true],
   ['/api/v1/shop/sync/push', true],
+  //  وب‌هوکِ حساب‌پی (shop PAY-21) و جدولِ تعطیلات (shop LOC-04)
+  ['/api/payments/webhook/hesabpay/t0k', true],
+  ['/api/v1/payments/webhook/hesabpay', true],
+  ['/api/calendar/holidays?year=1405', true],
   ['/admin/', true],
   ['/admin', true],
   ['/admin/app.js', true],
@@ -70,6 +74,17 @@ for (const [p, want] of [
   ['/api/sites', false],
   ['/api/settings', false],
   ['/adminx', false],
+  ['/r/01234567/0123456789abcdefghijklmnop', true],
+  ['/r/receipt.js', true],
+  ['/kit/kit.css', true],
+  ['/store/my-shop', true],
+  ['/storefront-local', false],
+  ['/legal/privacy', true],
+  ['/portal/', true],
+  ['/portal/portal.js', true],
+  ['/portal/portal.css', true],
+  ['/portal-private', false],
+  ['/legal-private', false],
 ]) {
   check(`${p} ⇒ ${want ? 'سرورِ حساب' : 'همین سرور'}`, accountRoute(p) === want);
 }
@@ -84,7 +99,8 @@ const fake = http.createServer((req, res) => {
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
     const body = Buffer.concat(chunks);
-    seen.push({ method: req.method, url: req.url, headers: req.headers, size: body.length });
+    seen.push({ method: req.method, url: req.url, headers: req.headers, size: body.length,
+      sha: crypto.createHash('sha256').update(body).digest('hex') });
     //  همان شکلِ پاسخ‌های shop/server
     res.setHeader('content-type', 'application/json; charset=utf-8');
     //  ⚠️ عمداً CORS می‌دهد — باید دور ریخته شود، وگرنه دو Allow-Origin روی هم می‌نشیند
@@ -103,6 +119,13 @@ const fake = http.createServer((req, res) => {
       res.setHeader('content-type', 'text/html; charset=utf-8');
       return res.end('<html><body>پنلِ مدیریتِ سرورِ حساب</body></html>');
     }
+    if (p === '/r/shop-tag/receipt-token') {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.setHeader('cache-control', 'no-store');
+      return res.end('<script src="/r/receipt.js"></script>');
+    }
+    if (['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css'].includes(p)) return res.end('public-page');
+    if (p === '/r/receipt.js' || p === '/kit/kit.css' || p === '/store/shop-qr') return res.end('asset');
     if (p === '/api/me/backups') return res.end(JSON.stringify({ ok: true, bytes: body.length }));
     res.statusCode = 404;
     res.end(JSON.stringify({ error: { code: 'not_found', message: 'این مسیر وجود ندارد' } }));
@@ -150,6 +173,22 @@ try {
   }
 
   console.log('\n── از راهِ پورتِ عمومی (همان چیزی که تونل می‌بیند) ──');
+
+  for (const p of ['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css']) {
+    const result = await hit(PUBLIC, p);
+    check(p + ' public GET', result.status === 200 && result.text === 'public-page');
+    const head = await hit(PUBLIC, p, { method: 'HEAD' });
+    check(p + ' public HEAD', head.status === 200);
+    const post = await hit(PUBLIC, p, { method: 'POST' });
+    check(p + ' rejects writes', post.status === 405);
+  }
+  const receiptPage = await hit(PUBLIC, '/r/shop-tag/receipt-token');
+  check('صفحهٔ QR از پورت عمومی به سرور حساب می‌رسد', receiptPage.status === 200 && receiptPage.text.includes('/r/receipt.js'));
+  check('صفحهٔ QR در درگاه کش نمی‌شود', receiptPage.headers.get('cache-control') === 'no-store');
+  for (const path of ['/r/receipt.js', '/kit/kit.css', '/store/shop-qr']) {
+    check(`مسیر عمومی ${path}`, (await hit(PUBLIC, path)).status === 200);
+    check(`نوشتن از ${path} پذیرفته نمی‌شود`, (await hit(PUBLIC, path, { method: 'POST' })).status === 405);
+  }
 
   // سلامتِ سرورِ حساب — همان چیزی که برنامهٔ پمپ سرِ هر ۴۰۴ می‌پرسد
   {
@@ -273,6 +312,33 @@ try {
   }
 
   /*
+   *  ⛔ وب‌هوکِ حساب‌پی از تونل به سرورِ حساب می‌رسد — امضا و بدنهٔ خام دست‌نخورده.
+   *
+   *  سرورِ حساب (shop `routes/payments-webhook.js`) اعتبار را **فقط** از HMACِ
+   *  بدنهٔ خام با سرآیندِ امضا می‌گیرد. درگاهی که سرآیند را دور بریزد یا بدنه را
+   *  دوباره بسازد، هر پرداختِ واقعی را ۴۰۱ می‌کند و هیچ خطایی هیچ‌جا دیده نمی‌شود.
+   */
+  console.log('\n── وب‌هوکِ حساب‌پی: امضا و بدنهٔ خام می‌رسند ──');
+  {
+    const raw = '{"session_id":"s-1","status":"paid","amount":"150.50"}  \n';
+    const sha = crypto.createHash('sha256').update(raw).digest('hex');
+    for (const h of ['x-hesab-signature', 'x-signature', 'x-hesabpay-signature']) {
+      seen.length = 0;
+      await hit(PUBLIC, '/api/payments/webhook/hesabpay/t0k', {
+        method: 'POST', body: raw, headers: { 'content-type': 'application/json', [h]: 'sha256=ab12' },
+      });
+      const got = seen.at(-1) || {};
+      check(`${h}: وب‌هوک به سرورِ حساب رسید`, got.url === '/api/payments/webhook/hesabpay/t0k', got.url || 'نرسید');
+      check(`${h}: سرآیندِ امضا رسید`, (got.headers || {})[h] === 'sha256=ab12', (got.headers || {})[h] || 'نرسید');
+      check(`${h}: بدنهٔ خام بایت‌به‌بایت همان است`, got.sha === sha, `${got.size} بایت`);
+    }
+    seen.length = 0;
+    await hit(PUBLIC, '/api/calendar/holidays?year=1405');
+    check('جدولِ تعطیلات (/api/calendar) هم به سرورِ حساب می‌رسد',
+      (seen.at(-1) || {}).url === '/api/calendar/holidays?year=1405', (seen.at(-1) || {}).url || 'نرسید');
+  }
+
+  /*
    *  ⛔ هر پیشوندی که `apiRouter`ِ سرورِ حساب سوار می‌کند
    *  (`shop/server/src/app.js`) باید از این در رد شود. پیشوندی که در
    *  `ACCOUNT_PREFIXES` نباشد از تونل «not found» می‌گیرد و **هیچ
@@ -319,7 +385,8 @@ try {
   console.log('\n── هر پیشوندِ سرورِ حساب از در رد می‌شود ──');
   {
     const PISHVAND = [
-      'health', 'ready', 'config', 'plans', 'terms', 'auth', 'sync', 'errors',
+      //  ‎terms‎ دیگر پیشوندِ جدا نیست (shop: ‎/api/auth/terms‎ زیرِ ‎auth‎)
+      'health', 'ready', 'config', 'plans', 'auth', 'sync', 'errors',
       'location', 'me', 'shop', 'pump', 'events', 'admin', 'license',
       'support', 'visit', 'vip', 'billing', 'portal', 'downloads',
     ];
