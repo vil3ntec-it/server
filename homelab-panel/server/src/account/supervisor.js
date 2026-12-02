@@ -141,7 +141,7 @@ export function hesabpayCredKeyState(raw) {
 /**
  * ‎secrets.json‎ ِ موجود — نبودِ فایل ⇒ {}. ⛔ فایلی که هست ولی خوانده نمی‌شود هرگز با رازهای تازه رونویسی نمی‌شود
  * (کلیدِ حساب‌پی که عوض شود کلیدهای ذخیره‌شدهٔ همهٔ دکان‌ها خوانده نمی‌شوند): قفل/دسترسی ⇒ خطا و فرزند روشن نمی‌شود؛
- * خراب (نیمه‌نوشته) ⇒ کنار گذاشته می‌شود، نه پاک، تا بشود کلیدها را از آن برگرداند.
+ * خراب (نیمه‌نوشته) ⇒ توقف بدون تغییر فایل؛ ساختن کلید جایگزین دادهٔ رمزدار قبلی را ناخوانا می‌کند.
  */
 function readSecretsFile(file) {
   let raw;
@@ -153,10 +153,7 @@ function readSecretsFile(file) {
     const j = JSON.parse(raw);
     if (j && typeof j === 'object' && !Array.isArray(j)) return j;
   } catch { /* پایین */ }
-  const aside = `${file}.broken-${Date.now()}`;
-  fs.renameSync(file, aside);
-  push('warn', `secrets.json خراب بود و کنار گذاشته شد (${path.basename(aside)})؛ رازهای تازه ساخته شد — اگر پشتیبان دارید، از آن برگردانید`);
-  return {};
+  throw new Error('secrets.json ِ سرورِ حساب خراب است — فایل و کلیدها تغییر نکردند؛ پیش از روشن کردن، فایل را از پشتیبان معتبر بازیابی کنید');
 }
 
 /**
@@ -575,4 +572,3 @@ export function downHint() {
   return 'سرورِ حساب روی سرورِ خانگی هنوز بالا نیامده — چند ثانیهٔ دیگر دوباره امتحان کنید.';
 }
 setDownHint(downHint);
-

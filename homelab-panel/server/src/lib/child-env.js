@@ -20,6 +20,14 @@ export const PANEL_SECRET_ENV = Object.freeze([
   'OTP_SMS_PASS',
   'OTP_SMS_KEY',
   'MAIL_PASS',
+  // Account-server credentials may be configured in the panel environment.
+  // Only the account supervisor should inherit them, never hosted sites or terminals.
+  'API_SECRET',
+  'OTP_SECRET',
+  'JWT_SECRET',
+  'BACKUP_PASSPHRASE',
+  'LICENSE_PRIVATE_KEY',
+  'ADMIN_BOOTSTRAP_PASSWORD',
   //  کلیدِ رمزگذاریِ حساب‌پیِ دکان‌ها، اگر صاحب سرور در ‎.env‎ ِ پنل داده — فقط سرورِ حساب می‌گیردش (account/supervisor.js)
   'HESABPAY_CRED_KEY',
   'HESABPAY_CRED_KEY_PREVIOUS',
