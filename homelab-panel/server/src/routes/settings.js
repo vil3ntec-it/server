@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { pipeline } from 'node:stream/promises';
 import { requireAuth, requireWriteRole } from '../auth.js';
+import { streamToFileCapped } from '../lib/capped-upload.js';
 import { allSettings, getSetting, setSetting, logEvent } from '../db.js';
 import { config, paths } from '../config.js';
 import { versionInfo } from '../version.js';
 import { sitesRoot, setSitesRoot, NEXT_TO_SERVER } from '../sites/root.js';
+import { denyUnlessShellAllowed } from '../lib/shell-owner.js';
 import { folderReport, moveSitesIntoFolder } from '../sites/portable.js';
 import { normalizeDomain } from '../sites/registry.js';
 import { adminUrl, publicState as tunnelState } from '../tunnel.js';
@@ -92,8 +93,28 @@ router.get('/', (req, res) => {
   });
 });
 
+/**
+ * ⛔ S19: کدام ریشهٔ فایل‌منیجر **عوض** می‌شود — رابط هر بار همهٔ فرم را می‌فرستد، پس فقط تغییرِ واقعی شمرده می‌شود
+ * (ریشهٔ افزوده به‌صورتِ مجموعه؛ پوشهٔ سایت‌ها با مقدارِ مؤثر: خالی = پیش‌فرض).
+ */
+function rootChanges(body) {
+  const out = [];
+  if (Array.isArray(body.extraFileRoots)) {
+    const norm = (list) => [...new Set((list || []).filter((r) => typeof r === 'string' && r.trim()).map((r) => path.resolve(r.trim())))].sort();
+    if (JSON.stringify(norm(body.extraFileRoots)) !== JSON.stringify(norm(getSetting('extra_file_roots', []) || []))) out.push('extraFileRoots');
+  }
+  if ('sitesRoot' in body) {
+    const raw = String(body.sitesRoot ?? '').trim();
+    if ((raw ? path.resolve(raw) : path.resolve(config.sitesRoot)) !== path.resolve(sitesRoot())) out.push('sitesRoot');
+  }
+  return out;
+}
+
 router.put('/', async (req, res) => {
   const body = req.body || {};
+  //  پیش از نوشتنِ هر چیز: درخواستِ ردشده هیچ بخشی‌اش نمی‌نشیند
+  const roots = rootChanges(body);
+  if (roots.length && !denyUnlessShellAllowed(req, res, `file_roots:${roots.join(',')}`)) return;
   if (typeof body.serverName === 'string' && body.serverName.trim()) {
     setSetting('server_name', body.serverName.trim().slice(0, 60));
   }
@@ -131,8 +152,11 @@ router.put('/logo', async (req, res) => {
   const type = String(req.headers['content-type'] || '').split(';')[0].trim();
   const ext = LOGO_TYPES[type];
   if (!ext) return res.status(415).json({ error: 'unsupported_type', allowed: Object.keys(LOGO_TYPES) });
+  //  ⛔ `content-length` فقط ردِ زودهنگام است؛ سقفِ ۳ مگابایت در جریان شمرده
+  //  می‌شود وگرنه بدنهٔ بی‌طول (chunked) بی‌سقف روی دیسک می‌نشست.
+  const LOGO_MAX = 3 * 1024 * 1024;
   const size = Number(req.headers['content-length'] || 0);
-  if (size > 3 * 1024 * 1024) return res.status(413).json({ error: 'too_large' });
+  if (size > LOGO_MAX) return res.status(413).json({ error: 'too_large' });
 
   const name = `logo${ext}`;
   const target = path.join(paths.uploads, name);
@@ -142,10 +166,11 @@ router.put('/logo', async (req, res) => {
     for (const e of Object.values(LOGO_TYPES)) {
       if (e !== ext) await fsp.rm(path.join(paths.uploads, `logo${e}`), { force: true });
     }
-    await pipeline(req, fs.createWriteStream(target));
+    await streamToFileCapped(req, target, LOGO_MAX);
     setSetting('logo_file', name);
     res.json({ ok: true });
   } catch (e) {
+    if (e.code === 'TOO_LARGE') return res.status(413).json({ error: 'too_large' });
     res.status(500).json({ error: e.message });
   }
 });

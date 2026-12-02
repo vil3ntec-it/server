@@ -59,7 +59,8 @@ import { clientIp } from '../platform/security.js';
  * ⚠️ ‎sales‎ همین‌طور آمده بود و هیچ‌وقت روی سرورِ حساب وجود نداشت.
  */
 export const ACCOUNT_PREFIXES = Object.freeze([
-  'health', 'ready', 'config', 'plans', 'terms',
+  //  ‎terms‎ از shop (دستهٔ ۵۹، ۱۴۰۵/۰۸/۲۲) دیگر پیشوندِ جدا نیست؛ متنِ شرایط زیرِ ‎/api/auth/terms‎ است و ‎auth‎ همین‌جاست
+  'health', 'ready', 'config', 'plans',
   'auth', 'location', 'me', 'shop', 'pump', 'events', 'sync', 'errors',
   'admin', 'license', 'support', 'visit', 'vip', 'billing',
   'portal', 'downloads', 'rep', 'releases',
@@ -67,6 +68,12 @@ export const ACCOUNT_PREFIXES = Object.freeze([
   'store', 'courier',
   //  بازارچه (shop #324، پشتِ پرچمِ market.directory): ‎/api/market‎
   'market',
+  //  رسیدِ عمومیِ هر فاکتور (shop #369، QRِ فاکتور): ‎/api/receipt‎
+  'receipt',
+  //  وب‌هوکِ حساب‌پیِ هر دکان (shop PAY-21): ‎/api/payments/webhook/…‎ — امضا در PASS_HEADERS
+  'payments',
+  //  جدولِ تعطیلاتِ رسمی (shop LOC-04)، خواندنِ همگانی: ‎/api/calendar‎
+  'calendar',
 ]);
 
 /** زیرِ ‎/api/v1‎ این‌ها مالِ خودِ این سرورند و هرگز رد نمی‌شوند. */
@@ -74,9 +81,12 @@ const HOME_V1 = new Set(['health', 'ready', 'app', 'messenger', 'notify', 'stati
 /** زیرِ ‎/api‎ این‌ها مالِ خودِ این سرورند. */
 const HOME_ANY = new Set(['v1', 'app', 'messenger', 'notify', 'stations', 'announce', 'admin-gate', 'pump-updates']);
 
+const shopWeb = (p) => /^\/(?:r|kit|store|legal|portal)(?:\/|$)/.test(p);
+
 /** آیا این مسیر مالِ سرورِ حساب است؟ (بی توجه به روشن/خاموش بودنِ در) */
 export function accountRoute(urlPath) {
   const p = String(urlPath || '').split('?')[0];
+  if (shopWeb(p)) return true;
   //  پنلِ مدیریتِ سرورِ حساب — همان‌جایی که اشتراک داده می‌شود
   if (p === '/admin' || p.startsWith('/admin/')) return true;
   let m = /^\/api\/v1\/([^/?#]+)/.exec(p);
@@ -114,6 +124,8 @@ const PASS_HEADERS = [
   'x-app-platform', 'x-requested-with', 'if-none-match', 'if-modified-since',
   'cache-control', 'range',
   'x-app', 'x-device', 'x-request-id', 'idempotency-key',
+  //  امضای وب‌هوکِ حساب‌پی — همان SIG_HEADERSِ shop `lib/payment-hesabpay.js`؛ بی این، هر پرداخت ۴۰۱
+  'x-hesab-signature', 'x-signature', 'x-hesabpay-signature',
 ];
 
 /** سرآیندهای اتصال — مالِ همین یک پرش‌اند و رد نمی‌شوند. */
@@ -163,7 +175,7 @@ export function accountProxy(req, res, next) {
   if (!accountRoute(req.originalUrl)) return next();
 
   const method = req.method.toUpperCase();
-  if (!METHODS.has(method)) {
+  if (!METHODS.has(method) || (shopWeb(req.originalUrl.split('?')[0]) && method !== 'GET' && method !== 'HEAD')) {
     return res.status(405).json({ error: { code: 'method_not_allowed', message: 'متدِ پشتیبانی‌نشده' } });
   }
 

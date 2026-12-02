@@ -133,7 +133,7 @@ const press = (hit) => updates.push({ update_id: nextUpdate++, callback_query: {
 const PORT = 5100 + Math.floor(Math.random() * 60);
 const BASE = `http://127.0.0.1:${PORT}`;
 const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, '..', 'src', 'index.js')], {
-  env: { ...process.env, HLP_PORT: String(PORT), HLP_SITESYNC_PORT: String(PORT + 1), HLP_HOST: '127.0.0.1',
+  env: { ...process.env, NODE_ENV: 'production', HLP_PORT: String(PORT), HLP_SITESYNC_PORT: String(PORT + 1), HLP_HOST: '127.0.0.1',
     HLP_DATA_DIR: path.join(tmp, 'data'), HLP_SITES_ROOT: path.join(tmp, 'sites'), HLP_TUNNEL: '0', HLP_AI_ENABLED: '0',
     HLP_ACCOUNT_AUTOSTART: '0', HLP_PUMP_MIRROR: '0', HLP_SITE_MIRROR: '0',
     HLP_ACCOUNT_API: `http://127.0.0.1:${fake.address().port}`, HLP_ACCOUNT_ADMIN_USER: 'boss', HLP_ACCOUNT_ADMIN_PASSWORD: 'top-secret',
@@ -262,7 +262,9 @@ try {
   press(btnOf(/خاموش کردنِ گزارشِ روزانه/)); await run();
   check('خاموش کردنِ گزارشِ روزانه', /گزارشِ روزانه: ⛔ خاموش/.test(lastText()), lastText());
   press(btnOf(/^• ?۹$|^۱۰$/)); await run();
-  check('ساعتِ گزارش ⇒ روشن و ساعتِ تازه', /گزارشِ روزانه: ✅ ساعتِ/.test(lastText()), lastText());
+  //  ⚠️ ساعتِ تازه اگر امروز گذشته باشد، خلاصهٔ روزانه در همان دور پشتِ سرش می‌رود (به ساعتِ دیوار بند نشود)
+  const settingsMsg = msgs().slice(-3).map((x) => x.body.text || '').findLast((t) => /گزارشِ روزانه:/.test(t)) || '';
+  check('ساعتِ گزارش ⇒ روشن و ساعتِ تازه', /گزارشِ روزانه: ✅ ساعتِ ۱۰/.test(settingsMsg), msgs().slice(-3).map((x) => x.body.text).join(' | '));
 
   console.log('\n── ۱۰) هشدارِ سرورِ حساب، و دورِ بی‌سرورِ حساب نمی‌افتد ──');
   cloudDown = true;
@@ -394,7 +396,9 @@ try {
   await wait(2600); await run();
   const codesTopic = topicsMade.find((x) => /کدهای شش‌رقمی/.test(x.name));
   const codeMsg = inGroup().find((x) => /karim@example\.af/.test(x.body.text || ''));
-  check('کد در تاپیکِ «🔐 کدها» با ایمیل', !!codesTopic && !!codeMsg && codeMsg.body.message_thread_id === codesTopic.id && /<code>\d{6}<\/code>/.test(codeMsg.body.text) && codeMsg.body.parse_mode === 'HTML', codeMsg?.body.text);
+  check('اعلان کد ورود در تاپیک درست می‌آید و کد مشتری پوشیده می‌ماند',
+    !!codesTopic && !!codeMsg && codeMsg.body.message_thread_id === codesTopic.id &&
+    codeMsg.body.text.includes('••••••') && !/\d{6}/.test(codeMsg.body.text) && codeMsg.body.parse_mode === 'HTML');
   check('و حالِ ارسالِ ایمیل در همان پیام', /(ایمیل|لاگ)/.test(codeMsg?.body.text || ''), codeMsg?.body.text);
   await wait(2600); await run();
   check('همان کد دو بار نمی‌آید', inGroup().filter((x) => /karim@example\.af/.test(x.body.text || '')).length === 1);

@@ -4,11 +4,13 @@
 //  با حسابِ مدیرِ پنل، یا با کلیدِ محلیِ برنامهٔ رویِ همین کامپیوتر.
 // ---------------------------------------------------------------------------
 import { Router } from 'express';
-import { requireWriteRole } from '../auth.js';
+import { requireWriteRole, requireRecentAuth } from '../auth.js';
 import path from 'node:path';
 import { requireLocalOrAuth } from '../local-key.js';
 import { audit } from '../lib/audit.js';
 import { config } from '../config.js';
+import { isOwner } from '../control/roles.js';
+import { resolveSafe } from '../lib/safe-path.js';
 import {
   overview,
   suggestRoot,
@@ -22,7 +24,9 @@ import {
   libraryRoot,
   libraryPath,
   safeFolderName,
+  isConfigured,
 } from '../storage/library.js';
+import { denyUnlessShellAllowed } from '../lib/shell-owner.js';
 import { scanStray, planMove, applyMove } from '../storage/migrate.js';
 import {
   createBackup,
@@ -41,6 +45,10 @@ router.use(requireLocalOrAuth);
 //  ۱.۵۰.۸ هر «بیننده‌ای» می‌توانست پشتیبان‌ها را هرس کند. کلیدِ محلی (خودِ
 //  همین کامپیوتر) مثلِ قبل رد می‌شود.
 router.use((req, res, next) => (req.user?.local ? next() : writeAdmin(req, res, next)));
+
+//  ⛔ (۱.۵۰.۸۲) کارِ حساس روی همان کامپیوتر (برگرداندن؛ همان S7): احرازِ دوباره
+//  برای نشستِ وب، ولی نه برای کلیدِ محلیِ خودِ همین کامپیوتر (مالک‌هم‌ارز، بی نشست).
+const reauthUnlessLocal = (req, res, next) => (req.user?.local ? next() : requireRecentAuth(req, res, next));
 
 // ------------------------------ وضعیت ---------------------------------------
 router.get('/', async (req, res) => {
@@ -66,6 +74,10 @@ router.post('/check', async (req, res) => {
 
 router.post('/setup', async (req, res) => {
   const target = String(req.body?.root || '').trim() || libraryRoot();
+  //  ⛔ S19: کتابخانه یکی از ریشه‌های فایل‌منیجر است ⇒ گذاشتن یا جابه‌جاییش فقط مالک (۱.۵۰.۸۶: همیشه)
+  //  (همان ریشهٔ ازپیش‌گذاشته = «تعمیر»، آزاد)
+  const same = isConfigured() && path.resolve(target) === path.resolve(libraryRoot());
+  if (!same && !denyUnlessShellAllowed(req, res, 'library')) return;
   const result = await setLibraryRoot(target);
   audit(req, 'storage.setRoot', { target, ok: result.ok });
   if (!result.ok) return res.status(400).json(result);
@@ -91,10 +103,20 @@ router.post('/apps', async (req, res) => {
 });
 
 // ---------------------- مرتب کردنِ پراکنده‌ها --------------------------------
+//  ⛔ (۱.۵۰.۸۳) کلیدِ محلی و مالک به هر مسیری سر می‌زنند؛ بقیه (حتی admin) فقط `root` ِ داخلِ ریشه‌های
+//  مجاز را می‌دهند — وگرنه viewer می‌توانست هر جای دیسک را بپیماید و پوشه‌های پروژه‌مانند را فهرست کند.
+const privilegedRoot = (req) => Boolean(req.user?.local || (req.user?.id != null && isOwner(req.user.id)));
+
 router.get('/scan', async (req, res) => {
   // جاهایی که پیش از کتابخانه ممکن بود پوشه ساخته شود
   const roots = [config.sitesRoot, path.dirname(config.dataDir)];
-  if (req.query.root) roots.push(String(req.query.root));
+  if (req.query.root) {
+    const wanted = String(req.query.root);
+    if (!privilegedRoot(req) && !resolveSafe(wanted).ok) {
+      return res.status(403).json({ ok: false, error: 'bad_root', message: 'این مسیر در فهرستِ ریشه‌های مجاز نیست' });
+    }
+    roots.push(wanted);
+  }
   res.json({ ok: true, found: await scanStray({ extraRoots: roots }) });
 });
 
@@ -103,9 +125,18 @@ router.post('/organize/preview', async (req, res) => {
 });
 
 router.post('/organize/apply', async (req, res) => {
+  //  ⛔ (۱.۵۰.۸۳) S19: جابه‌جایی کارِ نوشتن روی دیسکِ میزبان است ⇒ فقط مالک (کلیدِ محلی مستثنا؛ ۱.۵۰.۸۶: همیشه)
+  if (!denyUnlessShellAllowed(req, res, 'library')) return;
   const items = req.body?.items || [];
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ ok: false, error: 'nothing_to_move' });
+  }
+  //  ⛔ (۱.۵۰.۸۳) مبدأ باید داخلِ ریشه‌های مجازِ فایل‌منیجر باشد — نه پوشهٔ دادهٔ پنل، نه مسیرِ دلخواهِ دیسک
+  //  (وگرنه admin می‌توانست `panel.db` یا هر پوشه‌ای را به کتابخانه بکشد و با `removeSource` جابه‌جا کند).
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!resolveSafe(String(it?.path ?? '')).ok) {
+      return res.status(403).json({ ok: false, error: 'bad_source', message: 'مبدأ باید داخلِ ریشه‌های مجاز باشد' });
+    }
   }
   // پاک کردنِ منبع فقط وقتی صریحاً خواسته شود
   audit(req, 'storage.organize', { target: `${items.length} پوشه`, detail: req.body?.removeSource === true ? 'با پاک کردنِ منبع' : 'فقط کپی' });
@@ -141,8 +172,11 @@ router.post('/backups/prune', async (req, res) => {
   res.json({ ok: true, ...(await pruneBackups(req.body || {})) });
 });
 
-/* بازگرداندن — پیش از هر چیز از وضعِ فعلی پشتیبان می‌گیرد */
-router.post('/backups/restore', async (req, res) => {
+/* بازگرداندن — پیش از هر چیز از وضعِ فعلی پشتیبان می‌گیرد. احرازِ دوباره مثلِ
+ *  درِ `panel.db` (نشستِ وب؛ کلیدِ محلی مستثنا).
+ *  ⛔ (۱.۵۰.۸۶، ۲-۲۶ پرسشِ ۱ «ب») همان `panel.db` را جای‌گزین می‌کند ⇒ همیشه فقط مالک (یا کلیدِ محلی). */
+const ownerOnlyRestore = (req, res, next) => (denyUnlessShellAllowed(req, res, 'panel.backup.restore') ? next() : undefined);
+router.post('/backups/restore', ownerOnlyRestore, reauthUnlessLocal, async (req, res) => {
   const target = String(req.body?.path || '').trim();
   if (!target) return res.status(400).json({ ok: false, error: 'no_path' });
   const result = await restoreBackup(target);

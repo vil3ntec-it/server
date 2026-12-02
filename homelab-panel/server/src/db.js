@@ -10,6 +10,17 @@ import { box, unbox, isBoxed } from './lib/secret-box.js';
 import { paths } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { vacuumInto, backupFileName, applyPendingRestore } from './backup/sqlite.js';
+import { tightenDataPerms } from './lib/data-perms.js';
+import { applyPendingMove } from '../scripts/move-server.mjs';
+
+//  ⛔ (۱.۵۰.۹۳) «بازگرداندن از فایلِ جابه‌جایی»: بسته‌ای که پنل پیشتر **کامل سنجیده** (sha256، شمارِ ردیف، سرورِ
+//  حساب) و در ‎.vmove-ready-‎ گذاشته، همین‌جا — پیش از ساختنِ هر پوشه و باز شدنِ دیتابیس — جای داده می‌نشیند؛
+//  دادهٔ قبلی ‎.vmove-before-‎ می‌شود (پاک نه) و نتیجهٔ مقایسه در ‎.vmove-last-import.json‎ (`backup/move.js`).
+{
+  const moved = applyPendingMove(path.dirname(paths.db));
+  if (moved?.ok) console.log(`[جابه‌جایی] دادهٔ کامپیوترِ قبلی جای داده نشست — ${moved.compare?.same ? 'همان بسته است ✅' : `${moved.compare?.diffs?.length || 0} اختلاف ⚠️`}`);
+  else if (moved) console.error(`[جابه‌جایی] انجام نشد؛ دادهٔ قبلی سرِ جایش ماند: ${moved.error || ''}`);
+}
 
 // ماژول‌های ESM قبل از کد index اجرا می‌شوند، پس پوشه‌ها را همین‌جا می‌سازیم
 fs.mkdirSync(path.dirname(paths.db), { recursive: true });
@@ -20,6 +31,14 @@ fs.mkdirSync(paths.backups, { recursive: true });
 const restored = applyPendingRestore(paths.db);
 if (restored?.restored) console.log('[دیتابیس] بکاپ بازگردانده شد');
 else if (restored?.error) console.error(`[دیتابیس] بازگردانی ناموفق بود: ${restored.error}`);
+
+//  ⛔ (۱.۵۰.۸۵) پوشهٔ داده ‎700‎ و پایگاه ‎600‎ روی لینوکس/مک — پس از بازگردانی (پروندهٔ تازه) و پیش از
+//  باز شدن، تا SQLite پایگاه و WAL را با umask ِ گشاد نسازد؛ نصبِ موجود فقط تنگ می‌شود (`lib/data-perms.js`)
+{
+  const perms = tightenDataPerms({ dataDir: path.dirname(paths.db), dbFile: paths.db });
+  for (const t of perms.tightened) console.log(`[دیتابیس] دسترسیِ ${t.file} از ${t.from} به ${t.to} تنگ شد`);
+  for (const f of perms.failed) console.warn(`⚠️  [دیتابیس] دسترسیِ ${f.file} تنگ نشد (${f.code}) — پوشه مالِ کاربرِ دیگری است؟`);
+}
 
 export const db = new DatabaseSync(paths.db);
 
@@ -122,7 +141,8 @@ const upSetting = db.prepare(
 //  رمزنگاری با همان کلیدِ ‎data/vault.key‎ (‎lib/secret-box.js‎). بقیهٔ کد هیچ
 //  فرقی نمی‌بیند: ‎getSetting‎ همان مقدارِ خام را پس می‌دهد.
 export const SECRET_SETTINGS = Object.freeze({
-  whole: ['tunnel_token', 'jwt_secret', 'messenger_secret', 'notify_read_key'],
+  //  `account_service_key`: کلیدِ سرویسِ پلِ سرورِ حساب (‎account/service-key.js‎) — کلِ ردیف، با فراداده‌اش
+  whole: ['tunnel_token', 'jwt_secret', 'messenger_secret', 'notify_read_key', 'account_service_key'],
   fields: {
     codes_settings: [['email', 'password']],
     otp_settings: [['email', 'password'], ['sms', 'password'], ['sms', 'apiKey']],
