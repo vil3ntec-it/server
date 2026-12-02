@@ -88,10 +88,17 @@ jobs:
       # می‌آورد (account/supervisor.js) — روی PGlite، بی داکر و بی PostgreSQL.
       # ریپوی shop عمومی است؛ این‌جا کلون و بی dev نصب می‌شود و electron-builder
       # آن را در resources/account-server می‌گذارد.
+      - uses: actions/checkout@v4
+        with:
+          repository: vil3ntec-it/shop
+          path: shop-source
+          sparse-checkout: server
+          persist-credentials: false
+          token: ${{ secrets.SHOP_CONTENTS_READ_TOKEN || github.token }}
       - name: سرورِ حساب — از ریپوی shop
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/vil3ntec-it/shop.git /tmp/shop
+          mv "$GITHUB_WORKSPACE/shop-source" /tmp/shop
           rm -rf homelab-panel/account-server
           mkdir -p homelab-panel/account-server
           cp -r /tmp/shop/server/. homelab-panel/account-server/
