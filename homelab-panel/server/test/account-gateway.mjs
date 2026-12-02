@@ -79,6 +79,12 @@ for (const [p, want] of [
   ['/kit/kit.css', true],
   ['/store/my-shop', true],
   ['/storefront-local', false],
+  ['/legal/privacy', true],
+  ['/portal/', true],
+  ['/portal/portal.js', true],
+  ['/portal/portal.css', true],
+  ['/portal-private', false],
+  ['/legal-private', false],
 ]) {
   check(`${p} ⇒ ${want ? 'سرورِ حساب' : 'همین سرور'}`, accountRoute(p) === want);
 }
@@ -118,6 +124,7 @@ const fake = http.createServer((req, res) => {
       res.setHeader('cache-control', 'no-store');
       return res.end('<script src="/r/receipt.js"></script>');
     }
+    if (['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css'].includes(p)) return res.end('public-page');
     if (p === '/r/receipt.js' || p === '/kit/kit.css' || p === '/store/shop-qr') return res.end('asset');
     if (p === '/api/me/backups') return res.end(JSON.stringify({ ok: true, bytes: body.length }));
     res.statusCode = 404;
@@ -167,6 +174,14 @@ try {
 
   console.log('\n── از راهِ پورتِ عمومی (همان چیزی که تونل می‌بیند) ──');
 
+  for (const p of ['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css']) {
+    const result = await hit(PUBLIC, p);
+    check(p + ' public GET', result.status === 200 && result.text === 'public-page');
+    const head = await hit(PUBLIC, p, { method: 'HEAD' });
+    check(p + ' public HEAD', head.status === 200);
+    const post = await hit(PUBLIC, p, { method: 'POST' });
+    check(p + ' rejects writes', post.status === 405);
+  }
   const receiptPage = await hit(PUBLIC, '/r/shop-tag/receipt-token');
   check('صفحهٔ QR از پورت عمومی به سرور حساب می‌رسد', receiptPage.status === 200 && receiptPage.text.includes('/r/receipt.js'));
   check('صفحهٔ QR در درگاه کش نمی‌شود', receiptPage.headers.get('cache-control') === 'no-store');

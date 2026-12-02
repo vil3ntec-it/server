@@ -317,7 +317,7 @@ await new Promise((r) => fake.listen(0, '127.0.0.1', r));
 const PANEL = Number(process.env.TEST_PORT || 4931);
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/index.js'], {
   cwd: path.join(here, '..'),
-  env: { ...process.env, HLP_PORT: String(PANEL), HLP_HOST: '127.0.0.1',
+  env: { ...process.env, NODE_ENV: 'test', HLP_PORT: String(PANEL), HLP_HOST: '127.0.0.1',
          HLP_DATA_DIR: path.join(tmp, 'data'), HLP_SITES_ROOT: path.join(tmp, 'sites'),
          HLP_SITESYNC: '0', HLP_TUNNEL: '0', HLP_AI_ENABLED: '0', HLP_AUTOMATION: '0', HLP_STATIONS: '0',
          HLP_ACCOUNT_AUTOSTART: '0', HLP_ACCOUNT_API: `http://127.0.0.1:${fake.address().port}`,
@@ -538,9 +538,14 @@ try {
 } catch (e) {
   check('خطای غیرمنتظره', false, e.stack || e.message);
 } finally {
-  server.kill('SIGTERM');
+  if (server.exitCode === null && server.signalCode === null) {
+    const stopped = new Promise((resolve) => server.once('exit', resolve));
+    server.kill('SIGTERM');
+    await stopped;
+  }
   fake.close();
-  await new Promise((r) => setTimeout(r, 400));
+  const { db } = await import('../src/db.js');
+  db.close();
   await fsp.rm(tmp, { recursive: true, force: true });
 }
 
