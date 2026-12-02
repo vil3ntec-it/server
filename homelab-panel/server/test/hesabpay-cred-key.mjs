@@ -120,10 +120,13 @@ try {
   const D4 = path.join(tmp, 'd4');
   const brokenText = `{"apiSecret":"${'B'.repeat(43)}","hesabpayCredKey":"${'c'.repeat(64)}"`; //  نیمه‌نوشته
   writeSecrets(D4, brokenText);
-  const e = runModule(`${SUP} console.log(JSON.stringify({ key: sup.ensureSecrets().hesabpayCredKey }));`, { data: D4 });
+  const e = runModule(`${SUP}
+    let blocked = false;
+    try { sup.ensureSecrets(); } catch (err) { blocked = err.message.includes('secrets.json'); }
+    console.log(JSON.stringify({ blocked }));`, { data: D4 });
   const aside = fs.readdirSync(path.join(D4, 'account-server')).filter((n) => n.startsWith('secrets.json.broken-'));
-  check('⛔ secrets.json ِ خراب پاک نمی‌شود: کنار گذاشته می‌شود و کلیدِ پیشین از آن برمی‌گردد',
-    aside.length === 1 && fs.readFileSync(path.join(D4, 'account-server', aside[0]), 'utf8') === brokenText && HEX64.test(e?.key || ''), aside.join(','));
+  check('⛔ secrets.json خراب: توقف بدون ساخت کلید تازه یا تغییر فایل اصلی',
+    e?.blocked === true && aside.length === 0 && fs.readFileSync(path.join(D4, 'account-server', 'secrets.json'), 'utf8') === brokenText, aside.join(','));
 
   const D5 = path.join(tmp, 'd5');
   const explicit = crypto.randomBytes(32).toString('hex');
@@ -438,9 +441,9 @@ try {
   walkSrc(path.join(SRV, 'src'));
   const codeOf = (p) => fs.readFileSync(p, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
   //  خواندنِ مقدار: فیلدِ ‎hesabpayCredKey‎ ِ secrets.json، ‎env.HESABPAY_CRED_KEY‎، یا گذاشتنش در شیءِ محیط (نامِ خالی در متن/فهرست نه)
-  const users = srcFiles.filter((p) => /hesabpayCredKey|env\.HESABPAY_CRED_KEY|HESABPAY_CRED_KEY\s*:/.test(codeOf(p))).map((p) => path.relative(SRV, p)).sort();
+  const users = srcFiles.filter((p) => /hesabpayCredKey|env\.HESABPAY_CRED_KEY|HESABPAY_CRED_KEY\s*:/.test(codeOf(p))).map((p) => path.relative(SRV, p).split(path.sep).join('/')).sort();
   check('در کدِ پنل فقط ناظر مقدارِ کلید را می‌خواند یا جایی می‌گذارد', JSON.stringify(users) === JSON.stringify(['src/account/supervisor.js']), users.join(' '));
-  const envCallers = srcFiles.filter((p) => /accountChildEnv\(/.test(codeOf(p))).map((p) => path.relative(SRV, p));
+  const envCallers = srcFiles.filter((p) => /accountChildEnv\(/.test(codeOf(p))).map((p) => path.relative(SRV, p).split(path.sep).join('/'));
   check('محیطِ فرزند (accountChildEnv) فقط در خودِ ناظر ساخته می‌شود، هیچ مسیری آن را برنمی‌گرداند', JSON.stringify(envCallers) === JSON.stringify(['src/account/supervisor.js']), envCallers.join(' '));
 } finally {
   await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
