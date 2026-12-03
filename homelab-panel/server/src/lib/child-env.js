@@ -26,6 +26,7 @@ export const PANEL_SECRET_ENV = Object.freeze([
   'OTP_SECRET',
   'JWT_SECRET',
   'BACKUP_PASSPHRASE',
+  'BACKUP_SECRETS_KEY',
   'LICENSE_PRIVATE_KEY',
   'ADMIN_BOOTSTRAP_PASSWORD',
   //  کلیدِ رمزگذاریِ حساب‌پیِ دکان‌ها، اگر صاحب سرور در ‎.env‎ ِ پنل داده — فقط سرورِ حساب می‌گیردش (account/supervisor.js)
@@ -42,7 +43,7 @@ const SECRET_SET = new Set(PANEL_SECRET_ENV);
 export function childBaseEnv(extra = {}) {
   const out = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (!SECRET_SET.has(k)) out[k] = v;
+    if (!SECRET_SET.has(k.toUpperCase())) out[k] = v;
   }
   return { ...out, ...extra };
 }
