@@ -102,6 +102,7 @@ check(
 const after = folderReport();
 check('حالا پوشه قابلِ حمل است', after.portable === true, after.summary);
 
+db.close();
 await fsp.rm(tmp, { recursive: true, force: true });
 console.log(`\n${fail ? '❌' : '✅'} ${pass} سبز، ${fail} قرمز\n`);
 process.exit(fail ? 1 : 0);
