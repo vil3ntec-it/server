@@ -22,6 +22,8 @@ test('Windows transfer kit restores with its bundled runtime', { skip: process.p
   file('program/resources/server/src/index.js', '//fixture');
   const db = new DatabaseSync(path.join(data, 'panel.db'));
   db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)');
+  file('library/Backups/manual.txt', 'saved library');
+  db.prepare('INSERT INTO settings VALUES(?,?)').run('library_root', JSON.stringify(path.join(tmp,'library')));
   db.close();
   const env = { ...process.env, APPDATA: path.join(tmp, 'profile'), VILL3N_MOVE_PASSPHRASE: 'only-a-test-passphrase' };
   const run = (node, args, input) => {

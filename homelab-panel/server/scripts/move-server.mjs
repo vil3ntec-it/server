@@ -431,7 +431,7 @@ export function remapPanelDb(dbFile, oldRoot, newRoot) {
 
 /** تنظیم‌هایی که به بیرونِ پوشهٔ داده اشاره می‌کنند — با پوشه نمی‌روند و باید گفت */
 export function outsidePaths(dbFile, dataDir) {
-  const keys = ['cc_storage_root', 'sites_root', 'extra_file_roots', 'scan_roots'];
+  const keys = ['library_root', 'cc_storage_root', 'sites_root', 'extra_file_roots', 'scan_roots'];
   const out = [];
   const db = new DatabaseSync(dbFile, { readOnly: true });
   try {
@@ -485,7 +485,6 @@ export async function exportData({ dataDir, out, pass, include = {}, force = fal
       const conn = new DatabaseSync(copy);
       try { conn.exec(`VACUUM INTO '${snap.replace(/'/g, "''")}'`); } finally { conn.close(); }
     }
-    const panelTables = sqliteCounts(snap);
 
     //  ۲) فهرستِ فایل‌ها
     const items = [{ name: 'data/panel.db', file: snap }];
@@ -530,7 +529,7 @@ export async function exportData({ dataDir, out, pass, include = {}, force = fal
       include,
       files: [],
       bytes: 0,
-      panelDb: { tables: panelTables },
+      panelDb: { tables: sqliteCounts(snap) },
       account: account.ok ? { reconciled: true, report: account.report } : { reconciled: false, reason: account.reason },
       excluded,
       outside: outsidePaths(snap, src),

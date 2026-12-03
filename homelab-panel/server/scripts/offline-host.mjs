@@ -2,6 +2,7 @@
 // Control Center installation are inputs. This module is never exposed as an HTTP route.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 
 function contains(root, item) {
@@ -10,13 +11,25 @@ function contains(root, item) {
 }
 
 function registeredRoots(snapshot) {
-  const db = new DatabaseSync(snapshot, { readOnly: true });
+  // This is the private export snapshot. Never record paths in the live database.
+  const db = new DatabaseSync(snapshot);
   try {
     const has = (name) => db.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get('table', name);
     const roots = [];
     const externalServices = [];
     if (has('settings')) {
-      for (const row of db.prepare("SELECT value FROM settings WHERE key IN ('cc_storage_root','sites_root')").all()) {
+      const saved = db.prepare("SELECT value FROM settings WHERE key='library_root'").get();
+      if (!saved || !JSON.parse(saved.value)) {
+        // Match storage/library.js even when the owner never changed the default.
+        const drive = process.platform === 'win32'
+          ? ['D:/', 'E:/', 'F:/', 'G:/'].find(root => fs.existsSync(root))
+          : undefined;
+        const library = process.env.HLP_LIBRARY_ROOT || path.join(drive || os.homedir(), 'HomeServer');
+        if (process.env.HLP_LIBRARY_ROOT || fs.existsSync(library)) {
+          db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('library_root',?)").run(JSON.stringify(library));
+        }
+      }
+      for (const row of db.prepare("SELECT value FROM settings WHERE key IN ('cc_storage_root','sites_root','library_root')").all()) {
         const value = JSON.parse(row.value);
         if (value) roots.push(value);
       }
