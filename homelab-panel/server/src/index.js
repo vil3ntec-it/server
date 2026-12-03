@@ -780,7 +780,8 @@ if (siteSync && config.siteSync.port && config.siteSync.port !== config.port) {
     //  Sync v1؛ نسخهٔ وبِ دکان روی هر درخواست می‌فرستدشان.
     res.setHeader('Access-Control-Allow-Headers',
       'Content-Type, Authorization, X-Api-Key, X-Read-Key, X-App, X-App-Id, '
-      + 'X-App-Version, X-App-Platform, X-Device, X-Request-Id, Idempotency-Key, X-Requested-With');
+      + 'X-App-Version, X-App-Platform, X-Device, X-Request-Id, Idempotency-Key, X-Requested-With, '
+      + 'X-Workspace-Id, X-Branch-Id');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();

@@ -124,6 +124,7 @@ const PASS_HEADERS = [
   'x-app-platform', 'x-requested-with', 'if-none-match', 'if-modified-since',
   'cache-control', 'range',
   'x-app', 'x-device', 'x-request-id', 'idempotency-key',
+  'x-workspace-id', 'x-branch-id',
   //  امضای وب‌هوکِ حساب‌پی — همان SIG_HEADERSِ shop `lib/payment-hesabpay.js`؛ بی این، هر پرداخت ۴۰۱
   'x-hesab-signature', 'x-signature', 'x-hesabpay-signature',
 ];
