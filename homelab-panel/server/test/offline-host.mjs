@@ -22,6 +22,14 @@ test('cold Windows host with external projects can run a site after its original
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   }
+  const library = path.join(tmp, 'HomeServer');
+  const previousLibrary = process.env.HLP_LIBRARY_ROOT;
+  process.env.HLP_LIBRARY_ROOT = library;
+  t.after(() => {
+    if (previousLibrary === undefined) delete process.env.HLP_LIBRARY_ROOT;
+    else process.env.HLP_LIBRARY_ROOT = previousLibrary;
+  });
+  write(path.join(library, 'Backups/Daily/sample.bin'), 'offline library backup');
   write(path.join(runtime, 'Control Center.exe'), 'fixture');
   write(path.join(runtime, 'resources/server/src/index.js'), '// installed');
   write(path.join(overlay, 'shell.html'), 'current shell');
@@ -47,6 +55,7 @@ test('cold Windows host with external projects can run a site after its original
   assert.equal(manifest.outside.length, 0);
   const additional = manifest.offlineHost.includedRoots.find(entry => entry.source === extra);
   assert.ok(additional);
+  fs.renameSync(library, library + '-old');
   fs.renameSync(extra, extra + '-old');
   fs.renameSync(sites, sites + '-old');
   fs.renameSync(project, project + '-old');
@@ -54,6 +63,9 @@ test('cold Windows host with external projects can run a site after its original
   await importData({ file: out, pass, dataDir: dest });
   assert.equal((await compareData({ file: out, pass, dataDir: dest })).same, true);
   db = new DatabaseSync(path.join(dest, 'panel.db'));
+  const restoredLibrary = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='library_root'").get().value);
+  assert.ok(restoredLibrary.startsWith(dest + path.sep));
+  assert.equal(fs.readFileSync(path.join(restoredLibrary, 'Backups/Daily/sample.bin'), 'utf8'), 'offline library backup');
   const site = db.prepare('SELECT root_path FROM sites').get().root_path;
   const storage = db.prepare('SELECT storage_path FROM cc_projects').get().storage_path;
   db.close();
