@@ -270,7 +270,7 @@ try {
      *  نباشد، هرچقدر هم در `shop/server` مجاز شده باشد، از تونل
      *  «net::ERR_FAILED» می‌گیرد.
      */
-    for (const h of ['x-app', 'x-device', 'x-app-version', 'x-request-id', 'idempotency-key']) {
+    for (const h of ['x-app', 'x-device', 'x-app-version', 'x-request-id', 'idempotency-key', 'x-workspace-id', 'x-branch-id']) {
       check(`پیش‌پرواز ${h} را هم می‌پذیرد`,
         new RegExp(`(^|,\\s*)${h}(\\s*,|$)`, 'i').test(allow), allow);
     }
@@ -302,6 +302,8 @@ try {
       'x-app-platform': 'web',
       'x-request-id': 'req-42',
       'idempotency-key': 'op-42',
+      'x-workspace-id': 'workspace-example',
+      'x-branch-id': 'branch-example',
     };
     await hit(PUBLIC, '/api/auth/register/start', { method: 'POST', body: '{}', headers: sent });
     const got = (seen.at(-1) || {}).headers || {};
