@@ -555,6 +555,8 @@ handle('open-data', () => (state.dataDir ? shell.openPath(state.dataDir) : null)
  * نسخهٔ نصبی بی پوشهٔ کنارش (‎resources/‎) باز نمی‌شود. پس برای نسخهٔ نصبی
  * نشانیِ دانلودِ نسخهٔ قابل‌حمل برمی‌گردد و کاربر همان را در پوشه می‌گذارد.
  */
+handle('open-offline-kit', () => shell.openPath(path.join(serverDir(), 'scripts', 'Backup Server.cmd')));
+
 handle('copy-app-into-data', async () => {
   if (!state.dataDir) return { ok: false, error: 'هنوز پوشهٔ داده انتخاب نشده است' };
   const exe = portableExe();

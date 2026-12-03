@@ -16,6 +16,7 @@
 //  بالا می‌آورد یک سرورِ حساب هم روشن می‌کرد)؛ این‌جا صریح داده می‌شود.
 // ---------------------------------------------------------------------------
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -124,7 +125,7 @@ try {
     method: 'POST', body: { email: 'sup-test@example.com', password: 'Sup!12345', name: 'سنجه', app: 'pump' },
     headers: { 'X-App-Id': 'tohid-pump-app' },
   });
-  check('register/start از راهِ درگاه به سرورِ حسابِ واقعی رسید', start.status === 201 || start.status === 200, `${start.status} ${start.text.slice(0, 200)}`);
+  check('ثبت‌نام بدون ارسال ایمیل، خطای تحویل می‌دهد', start.status === 502 && start.json?.error?.code === 'delivery_failed', `${start.status} ${start.text.slice(0, 200)}`);
   const bad = await hit(PUBLIC, '/api/auth/login', { method: 'POST', body: { email: 'nobody@example.com', password: 'Wrong!12345', app: 'pump' } });
   check('ورودِ غلط ۴۰۱ِ خودِ سرورِ حساب است، نه ۵۰۳ِ درگاه', bad.status === 401 && bad.json?.error?.code, `${bad.status} ${bad.text.slice(0, 200)}`);
 
@@ -153,8 +154,8 @@ try {
    *  ⛔ **«روشن است» سبز نیست** (از ۱۴۰۵/۰۷/۰۷). این سنجه تا دیروز `good`
    *  می‌خواست — و همان یک حرفِ سبز، بزرگ‌ترین بن‌بستِ این سامانه را پنهان
    *  می‌کرد: بی رباتِ ایمیل، کدِ شش‌رقمیِ ثبت‌نام و ورود ساخته می‌شود و به
-   *  دستِ هیچ‌کس نمی‌رسد (نه ایمیل، نه در پاسخ، نه در لاگ)، ولی
-   *  `register/start` همچنان ۲۰۰ می‌دهد. شرحِ کامل در `routes/diagnostics.js`.
+   *  دستِ هیچ‌کس نمی‌رسد (نه ایمیل، نه در پاسخ، نه در لاگ)، و اکنون
+   *  `register/start` خطای تحویل می‌دهد. شرحِ کامل در `routes/diagnostics.js`.
    *
    *  ⚠️ این‌جا SMTP تنظیم نیست، پس حالِ **درست** همان `warn` است — با نسخه،
    *  و با دلیلی که کارِ بعدیِ صاحبِ سرور را می‌گوید.
@@ -164,6 +165,31 @@ try {
     JSON.stringify(row));
   check('و دلیلش می‌گوید کد به دستِ کسی نمی‌رسد',
     /به دستِ هیچ‌کس نمی‌رسد/.test(row?.hint || ''), String(row?.hint).slice(0, 140));
+
+  console.log('\n── تحویل پیام ثبت‌نام ──');
+  const messages = [];
+  const mailbox = createServer(async (req, res) => {
+    const body = [];
+    for await (const part of req) body.push(part);
+    messages.push(JSON.parse(Buffer.concat(body).toString('utf8')));
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{"accepted":true}');
+  });
+  await new Promise((resolve, reject) => mailbox.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    const token = adminLogin.json.token || adminLogin.json.accessToken;
+    const mail = await hit(PUBLIC, '/api/admin/email', { method: 'PUT', headers: { Authorization: 'Bearer ' + token },
+      body: { provider: 'api', from: 'server@example.test', url: 'http://127.0.0.1:' + mailbox.address().port + '/messages' } });
+    check('تنظیم سرویس تحویل محلی', mail.status === 200, String(mail.status));
+    const address = 'supervisor-mail@example.test';
+    const delivered = await hit(PUBLIC, '/api/auth/register/start', {
+      method: 'POST', headers: { 'X-App-Id': 'tohid-pump-app' },
+      body: { email: address, password: 'Sup!12345', name: 'سنجه', app: 'pump' },
+    });
+    check('ثبت‌نام موفق و تحویل کد شش‌رقمی به گیرنده', [200, 201].includes(delivered.status)
+      && messages.some(m => m.to?.includes(address) && /[0-9]{6}/.test(m.text)), String(delivered.status));
+  } finally {
+    await new Promise(resolve => mailbox.close(resolve));
+  }
 
   console.log('\n── سرورِ حساب می‌افتد و پنل برش می‌گرداند ──');
   const pid = st.json?.pid;
