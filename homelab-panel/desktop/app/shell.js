@@ -287,6 +287,13 @@ window.addEventListener('resize', () => {
 
 $('btnBrowser').addEventListener('click', () => window.cc.openInBrowser());
 $('btnData').addEventListener('click', () => window.cc.openDataFolder());
+if (window.cc.offlineKitAvailable) {
+  $('btnOfflineKit').hidden = false;
+  $('btnOfflineKit').addEventListener('click', async () => {
+    const error = await window.cc.openOfflineKit();
+    if (error) window.alert(error);
+  });
+}
 $('btnCopyApp').addEventListener('click', async () => {
   const b = $('btnCopyApp');
   b.disabled = true;

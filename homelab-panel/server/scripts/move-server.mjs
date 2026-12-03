@@ -115,7 +115,7 @@ export function panelRunning(dataDir) {
   } catch { return 0; }
 }
 
-async function askPassphrase(label) {
+export async function askPassphrase(label) {
   const env = process.env.VILL3N_MOVE_PASSPHRASE;
   if (env) return env;
   if (!process.stdin.isTTY) throw new Error('رمزِ بسته لازم است: VILL3N_MOVE_PASSPHRASE را بگذارید.');
@@ -142,7 +142,7 @@ const kdf = (pass, salt) => crypto.scryptSync(String(pass), salt, 32, SCRYPT);
  *    هر فایل دقیقاً به اندازهٔ سرآیندش خوانده می‌شود؛ کوتاه‌تر شده ⇒ شکست (فایلِ نیمه‌نوشته پاک می‌شود).
  *    مانیفست (`files`، `bytes`) در پایانِ بسته است، پس همین‌جا پر می‌شود.
  */
-async function writeBundle(out, items, manifest, pass) {
+async function writeBundle(out, items, manifest, pass, beforeCommit) {
   const salt = crypto.randomBytes(SALT_LEN);
   const iv = crypto.randomBytes(IV_LEN);
   const cipher = crypto.createCipheriv('aes-256-gcm', kdf(pass, salt), iv);
@@ -172,6 +172,10 @@ async function writeBundle(out, items, manifest, pass) {
         }
       }
       if (sent !== st.size) throw new Error(`فایل وسطِ کار عوض شد: ${item.name} — دوباره بزنید.`);
+      if (item.stable) {
+        const after = await fsp.stat(item.file);
+        if (st.size !== after.size || st.mtimeMs !== after.mtimeMs || st.ctimeMs !== after.ctimeMs) throw Error('فایل هنگام انتقال تغییر کرد: ' + item.name);
+      }
       files.push({ name: item.name, size: st.size, sha256: h.digest('hex') });
     }
     manifest.files = files;
@@ -182,6 +186,7 @@ async function writeBundle(out, items, manifest, pass) {
     gz.end();
     await done;
     await new Promise((r, j) => sink.end(cipher.getAuthTag(), (e) => (e ? j(e) : r())));
+    if (beforeCommit) await beforeCommit();
     await fsp.rename(tmp, out);
   } catch (e) {
     gz.destroy();
@@ -404,7 +409,7 @@ export function remapPanelDb(dbFile, oldRoot, newRoot) {
         if (hit.n !== before) upd.run(JSON.stringify(next), row.key);
       }
     }
-    for (const [table, col] of [['sites', 'root_path'], ['cc_projects', 'storage_path']]) {
+    for (const [table, col] of [['sites', 'root_path'], ['cc_projects', 'storage_path'], ['cc_backups', 'path']]) {
       if (!has(table)) continue;
       const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
       if (!cols.includes(col)) continue;
@@ -451,12 +456,17 @@ export function outsidePaths(dbFile, dataDir) {
  *        فایل‌های سرورِ حساب و تطبیقِ دیتابیسش از همین، نه از پوشهٔ زنده
  * @param {object} [live] برای مانیفست: از کجا و چطور گرفته شد (پنلِ روشن، مکثِ سرورِ حساب)
  */
-export async function exportData({ dataDir, out, pass, include = {}, force = false, accountTool = '', panelDbSnapshot = '', accountSnapshot = '', live = null, only = '', sitesyncDir = '' }) {
+export async function exportData({ dataDir, out, pass, include = {}, force = false, accountTool = '', panelDbSnapshot = '', accountSnapshot = '', live = null, only = '', sitesyncDir = '', offlineApp = '', overlay = '' }) {
   const src = path.resolve(dataDir);
   if (!fs.existsSync(path.join(src, 'panel.db'))) throw new Error(`این پوشهٔ دادهٔ پنل نیست (panel.db نیست): ${src}`);
   checkPassphrase(pass);
   const running = panelRunning(src);
-  if (running && !force) {
+  const dbStamp = () => ['panel.db', 'panel.db-wal'].map(name => {
+    const st = fs.statSync(path.join(src, name), { throwIfNoEntry: false });
+    return st ? [st.size, st.mtimeMs, st.ctimeMs].join(':') : '-';
+  }).join('/');
+  const initialDb = offlineApp ? dbStamp() : null;
+  if (running && (!force || offlineApp)) {
     throw new Error(`پنل روشن است (پروسهٔ ${running}). اول ببندیدش (برنامهٔ ویندوز: خروج از کنارِ ساعت؛ لینوکس: systemctl stop vill3n-panel) — ` +
       'سرورِ حسابِ روشن کپیِ سالم نمی‌دهد. بعد از export دوباره بازش کنید؛ سرورِ خانه همان‌طور کار می‌کند.');
   }
@@ -487,7 +497,13 @@ export async function exportData({ dataDir, out, pass, include = {}, force = fal
       if (rule && !(rule.opt && include[rule.opt])) { excluded.push(rel); return; }
       items.push({ name: `data/${rel}`, file });
     };
-    for (const file of await walkFiles(src)) {
+    let offlineHost, verifyColdFiles;
+    if (offlineApp) {
+      if (live || accountSnapshot || panelDbSnapshot) throw Error('برای بستهٔ آفلاین پنل باید بسته باشد.');
+      const { collectOfflineHost } = await import('./offline-host.mjs');
+      ({ metadata: offlineHost, verify: verifyColdFiles } = collectOfflineHost({ src, snapshot: snap, out, appDir: offlineApp, overlay, items, remap: remapPanelDb }));
+    }
+    for (const file of offlineHost ? [] : await walkFiles(src)) {
       const rel = toPosix(path.relative(src, file));
       if (!fromSnapshot(rel)) take(rel, file);
     }
@@ -518,8 +534,12 @@ export async function exportData({ dataDir, out, pass, include = {}, force = fal
       account: account.ok ? { reconciled: true, report: account.report } : { reconciled: false, reason: account.reason },
       excluded,
       outside: outsidePaths(snap, src),
+      ...(offlineHost ? { offlineHost } : {}),
     };
-    await writeBundle(path.resolve(out), items, manifest, pass);
+    await writeBundle(path.resolve(out), items, manifest, pass, offlineHost ? () => {
+      if (panelRunning(src) || initialDb !== dbStamp()) throw Error('پنل یا دیتابیس هنگام پشتیبان‌گیری تغییر کرده است.');
+      verifyColdFiles();
+    } : undefined);
     return { out: path.resolve(out), manifest };
   } finally {
     await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
@@ -538,15 +558,25 @@ export async function inspectBundle({ file, pass }) {
  * شمارِ ردیف، سرورِ حساب با شمار/هش/جمعِ مبلغ؛ و نشانی‌های پوشهٔ داده در دیتابیسِ پنل را به `finalDir` برمی‌گرداند.
  * ⛔ هنوز هیچ چیزِ مقصد جابه‌جا نشده؛ یک اختلاف ⇒ `staging` پاک و خطا. (CLI و پنل هر دو همین را صدا می‌زنند.)
  */
-export async function stageImport({ file, pass, staging, finalDir, accountTool = '' }) {
+export async function stageImport({ file, pass, staging, finalDir, accountTool = '', requireOfflineHost = false }) {
   try {
     const { manifest, files } = await readBundle(file, pass, staging);
+    if (requireOfflineHost) {
+      const program = manifest.offlineHost?.program;
+      if (typeof program !== 'string' || !program || path.isAbsolute(program) || program.split(/[\\/]/).includes('..') || !fs.existsSync(path.join(staging, program, 'Control Center.exe'))) throw Error('بستهٔ میزبان ویندوز با برنامهٔ اجرایی لازم است.');
+    }
     if (manifest.only) throw new Error(`این بستهٔ «فقط ${manifest.only}» است، نه کلِ سرور — با ‎import --only‎ وارد کنید؛ هیچ چیزی جابه‌جا نشد.`);
     //  ۱) هر فایل با sha256
     const bad = manifest.files.filter((f) => files.get(f.name)?.sha256 !== f.sha256 || files.get(f.name)?.size !== f.size);
     if (bad.length) throw new Error(`${bad.length} فایل با مانیفست نمی‌خواند: ${bad.slice(0, 5).map((f) => f.name).join('، ')}`);
     const extra = [...files.keys()].filter((n) => !manifest.files.some((f) => f.name === n));
     if (extra.length) throw new Error(`${extra.length} فایل در بسته هست که در مانیفست نیست: ${extra.slice(0, 5).join('، ')}`);
+    for (const directory of manifest.offlineHost?.directories || []) {
+      const dst = path.resolve(staging, directory);
+      const rel = path.relative(staging, dst);
+      if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw Error('مسیر نامعتبر در فهرست پوشه‌ها');
+      await fsp.mkdir(dst, { recursive: true });
+    }
     //  ۲) هر جدولِ پنل با شمارِ ردیف
     const counts = sqliteCounts(path.join(staging, 'panel.db'));
     const tableDiff = Object.keys({ ...manifest.panelDb.tables, ...counts })
@@ -555,7 +585,8 @@ export async function stageImport({ file, pass, staging, finalDir, accountTool =
     //  ۳) سرورِ حساب: همان شمار، هش و جمعِ مبلغ
     let account = { reconciled: false, reason: manifest.account?.reason || 'در بسته گزارشی نبود' };
     if (manifest.account?.reconciled) {
-      const tool = findAccountTool(staging, accountTool);
+      // A Windows host bundle contains executable workloads. During restore only run an independently supplied inspector.
+      const tool = manifest.offlineHost ? accountTool : findAccountTool(staging, accountTool);
       const now = inspectAccountDb(tool, path.join(staging, 'account-server', 'pg'));
       if (!now.ok) {
         account = { reconciled: false, reason: now.reason };
@@ -632,7 +663,7 @@ export function accountEnvLines(sec) {
   ];
 }
 
-export async function importData({ file, dataDir, pass, force = false, accountTool = '', accountEnv = '' }) {
+export async function importData({ file, dataDir, pass, force = false, accountTool = '', accountEnv = '', requireOfflineHost = false }) {
   const target = path.resolve(dataDir);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   /*
@@ -650,7 +681,7 @@ export async function importData({ file, dataDir, pass, force = false, accountTo
 
   let promoted = false;
   try {
-    const r = await stageImport({ file, pass, staging, finalDir: target, accountTool });
+    const r = await stageImport({ file, pass, staging, finalDir: target, accountTool, requireOfflineHost });
     //  ۵) فقط حالا جابه‌جا — آن‌چه در مقصد بود کنار می‌رود، پاک نمی‌شود
     const { previous } = promoteStaged({ staging, target, stamp });
     await fsp.rm(staging, { recursive: true, force: true });
@@ -1226,6 +1257,7 @@ function parseArgs(argv) {
 const HELP = `جابه‌جاییِ برنامهٔ سرور (docs/DEPLOY-ANYWHERE-fa.md)
 
   export  --data <پوشهٔ داده> --out <فایل.vmove> [--with-tunnel] [--with-mirrors] [--with-backups] [--with-logs]
+  export  --data <data> --out <file.vmove> --offline-app <Windows install folder> [--desktop-overlay <folder>]
   inspect <فایل.vmove>
   import  <فایل.vmove> --data <پوشهٔ تازه> [--force] [--account-env <فایلِ env>]
   compare <فایل.vmove> --data <پوشهٔ داده>
@@ -1266,7 +1298,7 @@ async function main() {
       return 0;
     }
     const include = { tunnel: !!args['with-tunnel'], mirrors: !!args['with-mirrors'], backups: !!args['with-backups'], logs: !!args['with-logs'] };
-    const r = await exportData({ dataDir: args.data, out: args.out, pass, include, force: !!args.force, accountTool });
+    const r = await exportData({ dataDir: args.data, out: args.out, pass, include, force: !!args.force, accountTool, offlineApp: args['offline-app'], overlay: args['desktop-overlay'] });
     const m = r.manifest;
     console.log(`✅ بسته ساخته شد: ${r.out}`);
     console.log(`   ${m.files.length} فایل · ${fmtBytes(m.bytes)} · ${Object.keys(m.panelDb.tables).length} جدولِ پنل · رمزشده (AES-256-GCM)`);

@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { compareData, exportData, importData } from '../scripts/move-server.mjs';
+
+test('cold Windows host with external projects can run a site after its original files are removed', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'control-host-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const source = path.join(tmp, 'source');
+  const dest = path.join(tmp, 'restored');
+  const sites = path.join(tmp, 'sites');
+  const project = path.join(tmp, 'external app');
+  const runtime = path.join(tmp, 'Control Center');
+  const overlay = path.join(tmp, 'shell overlay');
+  const out = path.join(tmp, 'host.vmove');
+  const pass = 'offline host test only';
+  function write(file, text) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  write(path.join(runtime, 'Control Center.exe'), 'fixture');
+  write(path.join(runtime, 'resources/server/src/index.js'), '// installed');
+  write(path.join(overlay, 'shell.html'), 'current shell');
+  write(path.join(source, 'updates/cache.bin'), 'offline release');
+  write(path.join(source, 'cloudflared/local.json'), 'fixture credentials');
+  write(path.join(project, 'stock.json'), '[17]');
+  write(path.join(sites, 'one', 'app.cjs'), "console.log(require('./data.json').sales)");
+  write(path.join(sites, 'one', 'data.json'), '{"sales":173}');
+  fs.mkdirSync(path.join(project, 'empty uploads'));
+  let db = new DatabaseSync(path.join(source, 'panel.db'));
+  db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE sites(root_path TEXT); CREATE TABLE cc_projects(name TEXT,storage_path TEXT,db_kind TEXT)');
+  db.prepare('INSERT INTO settings VALUES(?,?)').run('sites_root', JSON.stringify(sites));
+  db.prepare('INSERT INTO sites VALUES(?)').run(path.join(sites, 'one'));
+  db.prepare('INSERT INTO cc_projects VALUES(?,?,?)').run('shop', project, 'none');
+  db.close();
+  const args = { dataDir: source, out, pass, offlineApp: runtime, overlay };
+  write(path.join(source, 'panel.pid'), String(process.ppid));
+  await assert.rejects(exportData({ ...args, force: true }));
+  fs.unlinkSync(path.join(source, 'panel.pid'));
+  const { manifest } = await exportData(args);
+  assert.equal(manifest.outside.length, 0);
+  fs.renameSync(sites, sites + '-old');
+  fs.renameSync(project, project + '-old');
+  await assert.rejects(importData({ file: out, pass: 'incorrect passphrase', dataDir: dest }));
+  await importData({ file: out, pass, dataDir: dest });
+  assert.equal((await compareData({ file: out, pass, dataDir: dest })).same, true);
+  db = new DatabaseSync(path.join(dest, 'panel.db'));
+  const site = db.prepare('SELECT root_path FROM sites').get().root_path;
+  const storage = db.prepare('SELECT storage_path FROM cc_projects').get().storage_path;
+  db.close();
+  assert.equal(execFileSync(process.execPath, ['app.cjs'], { cwd: site, encoding: 'utf8' }).trim(), '173');
+  assert.equal(fs.readFileSync(path.join(storage, 'stock.json'), 'utf8'), '[17]');
+  assert.ok(fs.statSync(path.join(storage, 'empty uploads')).isDirectory());
+  assert.ok(fs.existsSync(path.join(dest, manifest.offlineHost.program, 'Control Center.exe')));
+  assert.ok(fs.existsSync(path.join(dest, 'offline-host/desktop/app-update/shell.html')));
+  assert.ok(fs.existsSync(path.join(dest, 'updates/cache.bin')));
+  assert.ok(fs.existsSync(path.join(dest, 'cloudflared/local.json')));
+  await assert.rejects(importData({ file: out, pass, dataDir: dest }));
+  await assert.rejects(exportData(args)); // the registered sources no longer exist
+});
