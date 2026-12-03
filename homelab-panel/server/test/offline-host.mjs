@@ -37,12 +37,17 @@ test('cold Windows host with external projects can run a site after its original
   db.prepare('INSERT INTO sites VALUES(?)').run(path.join(sites, 'one'));
   db.prepare('INSERT INTO cc_projects VALUES(?,?,?)').run('shop', project, 'none');
   db.close();
-  const args = { dataDir: source, out, pass, offlineApp: runtime, overlay };
+  const extra = path.join(tmp, 'independent app');
+  write(path.join(extra, 'payload.txt'), 'more server files');
+  const args = { dataDir: source, out, pass, offlineApp: runtime, overlay, extraRoots: [extra] };
   write(path.join(source, 'panel.pid'), String(process.ppid));
   await assert.rejects(exportData({ ...args, force: true }));
   fs.unlinkSync(path.join(source, 'panel.pid'));
   const { manifest } = await exportData(args);
   assert.equal(manifest.outside.length, 0);
+  const additional = manifest.offlineHost.includedRoots.find(entry => entry.source === extra);
+  assert.ok(additional);
+  fs.renameSync(extra, extra + '-old');
   fs.renameSync(sites, sites + '-old');
   fs.renameSync(project, project + '-old');
   await assert.rejects(importData({ file: out, pass: 'incorrect passphrase', dataDir: dest }));
@@ -57,6 +62,7 @@ test('cold Windows host with external projects can run a site after its original
   assert.ok(fs.statSync(path.join(storage, 'empty uploads')).isDirectory());
   assert.ok(fs.existsSync(path.join(dest, manifest.offlineHost.program, 'Control Center.exe')));
   assert.ok(fs.existsSync(path.join(dest, 'offline-host/desktop/app-update/shell.html')));
+  assert.equal(fs.readFileSync(path.join(dest, additional.relative, 'payload.txt'), 'utf8'), 'more server files');
   assert.ok(fs.existsSync(path.join(dest, 'updates/cache.bin')));
   assert.ok(fs.existsSync(path.join(dest, 'cloudflared/local.json')));
   await assert.rejects(importData({ file: out, pass, dataDir: dest }));

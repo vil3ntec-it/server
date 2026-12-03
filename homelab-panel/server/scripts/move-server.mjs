@@ -456,7 +456,7 @@ export function outsidePaths(dbFile, dataDir) {
  *        فایل‌های سرورِ حساب و تطبیقِ دیتابیسش از همین، نه از پوشهٔ زنده
  * @param {object} [live] برای مانیفست: از کجا و چطور گرفته شد (پنلِ روشن، مکثِ سرورِ حساب)
  */
-export async function exportData({ dataDir, out, pass, include = {}, force = false, accountTool = '', panelDbSnapshot = '', accountSnapshot = '', live = null, only = '', sitesyncDir = '', offlineApp = '', overlay = '' }) {
+export async function exportData({ dataDir, out, pass, include = {}, force = false, accountTool = '', panelDbSnapshot = '', accountSnapshot = '', live = null, only = '', sitesyncDir = '', offlineApp = '', overlay = '', extraRoots = [] }) {
   const src = path.resolve(dataDir);
   if (!fs.existsSync(path.join(src, 'panel.db'))) throw new Error(`این پوشهٔ دادهٔ پنل نیست (panel.db نیست): ${src}`);
   checkPassphrase(pass);
@@ -501,7 +501,7 @@ export async function exportData({ dataDir, out, pass, include = {}, force = fal
     if (offlineApp) {
       if (live || accountSnapshot || panelDbSnapshot) throw Error('برای بستهٔ آفلاین پنل باید بسته باشد.');
       const { collectOfflineHost } = await import('./offline-host.mjs');
-      ({ metadata: offlineHost, verify: verifyColdFiles } = collectOfflineHost({ src, snapshot: snap, out, appDir: offlineApp, overlay, items, remap: remapPanelDb }));
+      ({ metadata: offlineHost, verify: verifyColdFiles } = collectOfflineHost({ src, snapshot: snap, out, appDir: offlineApp, overlay, extraRoots, items, remap: remapPanelDb }));
     }
     for (const file of offlineHost ? [] : await walkFiles(src)) {
       const rel = toPosix(path.relative(src, file));

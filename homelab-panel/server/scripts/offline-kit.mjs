@@ -35,6 +35,14 @@ async function make() {
   }
   const parent = await question('مسیر یک پوشهٔ موجود برای ذخیرهٔ بسته (مثلاً روی دیسک بیرونی):');
   if (!parent) throw Error('پوشهٔ خروجی انتخاب نشد.');
+  const extraRoots = [];
+  if (process.stdin.isTTY) {
+    for (;;) {
+      const folder = await question('اگر برنامه یا فایل‌های سرور دیگری بیرون از پنل دارید، مسیر پوشه‌اش را بدهید. برای ادامه اینتر بزنید:');
+      if (!folder) break;
+      extraRoots.push(fs.realpathSync(folder));
+    }
+  }
   const pass = await askPassphrase('رمز فایل (دست‌کم ۱۲ حرف): ');
   checkPassphrase(pass);
   if (await askPassphrase('تکرار رمز: ') !== pass) throw Error('دو رمز یکی نیستند.');
@@ -45,7 +53,7 @@ async function make() {
     const restoredOverlay = path.join(data, 'offline-host', 'desktop', 'app-update');
     const overlay = fs.existsSync(restoredOverlay) ? restoredOverlay : path.join(home, 'app-update');
     console.log('در حال ساخت بستهٔ رمزدار…');
-    const { manifest } = await exportData({ dataDir: data, out: file, pass, offlineApp: program, overlay: fs.existsSync(overlay) ? overlay : '' });
+    const { manifest } = await exportData({ dataDir: data, out: file, pass, offlineApp: program, extraRoots, overlay: fs.existsSync(overlay) ? overlay : '' });
     await fsp.copyFile(process.execPath, path.join(folder, 'node.exe'));
     for (const name of ['offline-kit.mjs', 'move-server.mjs']) await fsp.copyFile(path.join(here, name), path.join(folder, name));
     await fsp.writeFile(path.join(folder, 'Restore.cmd'), cmd('node.exe', 'offline-kit.mjs" restore'));
@@ -75,6 +83,7 @@ async function restore() {
   await fsp.writeFile(path.join(bin, 'program.json'), JSON.stringify(metadata.program));
   if (!fs.existsSync(path.join(target, 'ControlCenter.home.json'))) await fsp.writeFile(path.join(target, 'ControlCenter.home.json'), '{}');
   await fsp.writeFile(path.join(target, 'Start Server.cmd'), cmd(toolsDir + '\\node.exe', toolsDir + '\\offline-kit.mjs" start'));
+  for (const entry of metadata.includedRoots || []) console.log(entry.source, '→', path.join(target, entry.relative));
   if (metadata.externalServices?.length) console.log('سرویس‌هایی که پنل فقط نشانی‌شان را دارد:', metadata.externalServices.join('، '));
   console.log('فایل‌های مقصد تطبیق داده شدند. برای اجرا:', path.join(target, 'Start Server.cmd'));
 }

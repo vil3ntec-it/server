@@ -36,7 +36,7 @@ function registeredRoots(snapshot) {
   } finally { db.close(); }
 }
 
-export function collectOfflineHost({ src, snapshot, out, appDir, overlay, items, remap }) {
+export function collectOfflineHost({ src, snapshot, out, appDir, overlay, extraRoots = [], items, remap }) {
   const { roots, externalServices } = registeredRoots(snapshot);
   const dirs = [];
   const stamps = new Map();
@@ -51,7 +51,7 @@ export function collectOfflineHost({ src, snapshot, out, appDir, overlay, items,
     throw Error('پوشهٔ نصب مرکز فرمان پیدا نشد.');
   }
   const external = [];
-  for (const value of roots) {
+  for (const value of [...roots, ...extraRoots]) {
     if (!path.isAbsolute(value)) throw Error('مسیر مطلق نیست: ' + value);
     const root = path.resolve(value);
     if (fs.realpathSync(root).toLowerCase() !== root.toLowerCase()) throw Error('مسیر پیوندی به بررسی نیاز دارد: ' + root);
@@ -93,14 +93,18 @@ export function collectOfflineHost({ src, snapshot, out, appDir, overlay, items,
   });
   if (!contains(cwd, app)) addTree(app, prefix + '/program');
   if (overlay && !contains(cwd, fs.realpathSync(overlay))) addTree(fs.realpathSync(overlay), prefix + '/desktop/app-update');
-  top.forEach((root, index) => {
+  let index = 0;
+  const includedRoots = [];
+  top.forEach(root => {
     if (contains(root, cwd) || contains(root, app) || root === path.parse(root).root) throw Error('ریشهٔ مشترک یا دیسک کامل قابل افزودن نیست: ' + root);
-    const rel = prefix + '/projects/' + index;
+    let rel;
+    do { rel = prefix + '/projects/' + index++; } while (fs.existsSync(path.join(cwd, rel)));
+    includedRoots.push({ source: root, relative: rel });
     addTree(root, rel);
     remap(snapshot, root, path.join(cwd, rel));
   });
   return {
-    metadata: { directories: dirs.filter(Boolean), externalServices, program: contains(cwd, app) ? path.relative(cwd, app) : prefix + '/program' },
+    metadata: { directories: dirs.filter(Boolean), externalServices, includedRoots, program: contains(cwd, app) ? path.relative(cwd, app) : prefix + '/program' },
     verify() {
       for (const [file, before] of stamps) if (before !== stamp(file)) throw Error('فایل یا پوشه هنگام ساخت بسته تغییر کرد: ' + file);
     },
