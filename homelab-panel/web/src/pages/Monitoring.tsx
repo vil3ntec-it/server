@@ -1,12 +1,13 @@
 import { Activity, Cpu, HardDrive, MemoryStick, Network as NetworkIcon, Thermometer } from 'lucide-react';
-import { useApp } from '../app-context';
+import { useApp, useMetrics } from '../app-context';
 import { Card, Empty } from '../components/ui';
 import { Bar, LiveChart } from '../components/charts';
 import { bytes, bytesPerSec, ltr, percent } from '../format';
 
 // نمودارهای زنده — بدون نیاز به Refresh؛ داده از Socket.IO می‌آید
 export default function Monitoring() {
-  const { t, metrics, history } = useApp();
+  const { t } = useApp();
+  const { metrics, history } = useMetrics();
 
   if (!history.length) {
     return (

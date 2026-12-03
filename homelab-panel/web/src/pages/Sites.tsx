@@ -19,7 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useApp } from '../app-context';
+import { useApp, useLiveSites } from '../app-context';
 import { api, ApiError } from '../api';
 import type { Site, SiteServerBox, SiteTunnel } from '../types';
 import {
@@ -47,7 +47,8 @@ type Discovered = {
 };
 
 export default function Sites() {
-  const { t, lang, socket, sites: liveSites } = useApp();
+  const { t, lang, socket } = useApp();
+  const liveSites = useLiveSites();
   const [sites, setSites] = useState<Site[] | null>(null);
   const [sitesRoot, setSitesRoot] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);

@@ -56,7 +56,12 @@ export type AppState = {
   refreshPublic: () => Promise<void>;
 };
 
-const Ctx = createContext<AppState | null>(null);
+type MetricsState = Pick<AppState, 'metrics' | 'history'>;
+type ShellState = Omit<AppState, keyof MetricsState | 'sites'>;
+
+const Ctx = createContext<ShellState | null>(null);
+const MetricsCtx = createContext<MetricsState | null>(null);
+const SitesCtx = createContext<Site[]>([]);
 
 const prefersDark = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -295,7 +300,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistory([]);
   }, []);
 
-  const value = useMemo<AppState>(
+  const metricsValue = useMemo(() => ({ metrics, history }), [metrics, history]);
+  const value = useMemo<ShellState>(
     () => ({
       ready,
       initialized,
@@ -314,9 +320,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dir,
       theme,
       resolvedTheme,
-      metrics,
-      history,
-      sites,
       connected,
       socket,
       t,
@@ -330,11 +333,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       ready, initialized, setupCodeNeeded, authed, username, role, owner, mustChangePassword, can, serverOn, deployProfile, serverName, hasLogo, lang, dir, theme, resolvedTheme,
-      metrics, history, sites, connected, socket, t, setLang, setTheme, login, setup, logout, refreshPublic,
+      connected, socket, t, setLang, setTheme, login, loginTotp, setup, logout, refreshPublic,
     ]
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <MetricsCtx.Provider value={metricsValue}>
+        <SitesCtx.Provider value={sites}>{children}</SitesCtx.Provider>
+      </MetricsCtx.Provider>
+    </Ctx.Provider>
+  );
 }
 
 /**
@@ -342,11 +351,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
  *  نشستِ خودش را دارد ولی تکه‌های مشترکِ رابط (‎components/ui‎، ‎control/ui‎…) همین ‎useApp‎ را می‌خوانند. پنل از آن استفاده نمی‌کند.
  */
 export function AppStateProvider({ value, children }: { value: AppState; children: ReactNode }) {
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  const metricsValue = useMemo(() => ({ metrics: value.metrics, history: value.history }), [value.metrics, value.history]);
+  return (
+    <Ctx.Provider value={value}>
+      <MetricsCtx.Provider value={metricsValue}>
+        <SitesCtx.Provider value={value.sites}>{children}</SitesCtx.Provider>
+      </MetricsCtx.Provider>
+    </Ctx.Provider>
+  );
 }
 
 export function useApp() {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
+}
+
+export function useMetrics() {
+  const ctx = useContext(MetricsCtx);
+  if (!ctx) throw new Error('useMetrics must be used inside AppProvider');
+  return ctx;
+}
+
+export function useLiveSites() {
+  return useContext(SitesCtx);
 }
