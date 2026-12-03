@@ -1,3 +1,4 @@
+import BusinessCatalogCard from './BusinessCatalogCard';
 // ---------------------------------------------------------------------------
 //  ۴.۱۲ — تنظیماتِ مرکزی و پرچم‌ها، در یک جا
 //
@@ -179,6 +180,7 @@ export default function SettingsModule({ params, owner }: ModuleProps) {
           'د ترمیم لپاره برخه بنده کړئ. د نوو بلونو QR لپاره د بل دوهمه بڼه فعاله کړئ.',
         )}</p>}
       />
+      <BusinessCatalogCard />
       <FlagsCard />
       <FlagHistoryCard />
       <HolidaysCard />

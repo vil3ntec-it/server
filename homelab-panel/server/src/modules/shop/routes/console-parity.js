@@ -206,6 +206,26 @@ export function mountConsoleParity(router, { guard, badInput, actorOf, isPanelOw
    * کانالِ آزمایشیِ برنامهٔ دکان (F0-27) — سرورِ حساب حتی خواندنش را فقط به ارشد می‌دهد. ۱.۵۰.۸۰: فقط فیلدهای شناخته
    * (`shapeBeta`، همان نسخه‌ای که نوشتن می‌خواهد). تا ۱.۵۰.۹۹ در ‎routes/account-admin.js‎ بود؛ از ۱.۵۱.۰ کنارِ ‎PUT‎ ِ خودش.
    */
+  router.get('/console/business-catalog', requireRole('admin'), guard(async (req, res) => {
+    const data = await cloudRaw('GET', '/api/admin/business-catalog');
+    res.json(stamped({ types: data.types, canChange: mayChangeRelease(req, isPanelOwner) }));
+  }));
+
+  router.put('/console/business-catalog/:type', ...releaseGate('business_visibility', 'نمایش صنف'), writeLimit, guard(async (req, res) => {
+    const { reason, key } = sensitive(req);
+    const type = req.params.type;
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(type)) throw badInput('bad_type', 'شناسه صنف درست نیست');
+    const { stable, preview, private_user_id, revision } = req.body;
+    const policy = { stable, preview, private_user_id, revision };
+    const out = await once(req, key, JSON.stringify([type, policy, reason]), 'business:' + type, async () => {
+      const saved = await cloudRaw('PUT', '/api/admin/business-catalog/' + type, { body: policy });
+      audit({ actor: actorOf(req), action: 'account.business_visibility', entity: 'business', entityId: type,
+        detail: { stable, preview, revision: saved.revision, reason } });
+      return saved;
+    });
+    res.json(stamped(out));
+  }));
+
   router.get('/console/release/beta', requireRole('admin'), guard(async (req, res) => {
     //  `canChange` (۱.۵۰.۸۱): همان قاعدهٔ نوشتن (مالک یا «فنی») تا رابط دکمه را فقط به همان نشان دهد؛ مرزِ واقعی در خودِ ‎PUT‎ است
     res.json(stamped({ ...shapeBeta(await cloudRaw('GET', '/api/admin/release/beta')), canChange: mayChangeRelease(req, isPanelOwner) }));

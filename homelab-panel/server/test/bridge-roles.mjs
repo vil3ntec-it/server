@@ -416,6 +416,7 @@ const SPECIAL = {
   //  ۱.۵۰.۹۶ (IMG-PRO-17): برگرداندنِ دستهٔ عکس — دلیل + تأیید + کلید
   'POST /api/account-admin/console/shops/:id/images/changes/:cid/rollback': { body: { reason: 'سنجهٔ هم‌خوانیِ نقش', confirm: true, idempotencyKey: 'bridge-roles-ichg-0001' } },
   //  ۱.۵۰.۸۰ (S11): کانالِ آزمایشی (نسخهٔ همان ‎GET‎ ِ بالا) و نشانیِ دانلود — دلیل + تأیید + کلید
+  'PUT /api/account-admin/console/business-catalog/:type': { params: { type: 'mobile' }, body: { stable: 'hidden', preview: 'hidden', revision: 0, reason: 'تعمیر موبایل‌فروشی', confirm: true, idempotencyKey: 'business-roles-mobile-0001' } },
   'PUT /api/account-admin/console/release/beta': { body: { shops: ['x1'], version: 7, reason: 'سنجهٔ هم‌خوانیِ نقش', confirm: true, idempotencyKey: 'bridge-roles-beta-0001' } },
   'PUT /api/account-admin/console/downloads': { body: { app: 'shop', version: '2.14.6', reason: 'سنجهٔ هم‌خوانیِ نقش', confirm: true, idempotencyKey: 'bridge-roles-dl-0001' } },
   'POST /api/account-admin/console/image-bank/images/:id/approve': { body: { reason: 'سنجهٔ هم‌خوانیِ نقش', confirm: true, idempotencyKey: 'bridge-roles-img-0001' } },
