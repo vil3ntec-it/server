@@ -73,6 +73,8 @@ const fake = http.createServer((req, res) => {
     if (p === '/api/admin/me') return j(200, { admin: { id: 'a1', username: 'boss', role: 'superadmin' }, capabilities: ['actor.v1', 'idempotent-writes.v1'], serverTime: NOW });
     seen.push({ method: req.method, path: p, query: Object.fromEntries(u.searchParams), body, idem: String(req.headers['idempotency-key'] || '') });
 
+    if (p === '/api/admin/business-catalog' && req.method === 'GET') return j(200, { types: [{ business_type: 'mobile', stable: 'hidden', preview: 'hidden', revision: 0 }] });
+    if (p === '/api/admin/business-catalog/mobile' && req.method === 'PUT') return j(200, { business_type: 'mobile', ...body, revision: 1 });
     if (p === '/api/admin/release/beta') {
       const current = () => ({ shops: { ids: beta.shops, updatedAt: beta.updatedAt, updatedBy: beta.updatedBy },
         devices: { ids: beta.devices, updatedAt: 0, updatedBy: '' }, version: beta.version, internal: 'live_config:release' });
@@ -228,6 +230,15 @@ try {
 
   /* ═════════════ ۱) کانالِ آزمایشی — ‎PUT /console/release/beta‎ ═════════════ */
   console.log('\n── کانالِ آزمایشی (‎PUT /api/admin/release/beta‎، آن‌جا فقط ارشد) ──');
+  const catalog = C + '/business-catalog';
+  const shown = await api('GET', catalog, undefined, H(T.owner));
+  check('Owner can see current business visibility', shown.status === 200 && shown.json?.canChange && shown.json?.types?.[0]?.business_type === 'mobile');
+  const policy = { stable: 'hidden', preview: 'private', private_user_id: 'owner@test.local', revision: 0, confirm: true,
+    reason: 'Maintenance on mobile shops', idempotencyKey: 'catalog-mobile-0001', password: OWNER_PW };
+  const denied = await api('PUT', catalog + '/mobile', policy, H(T.view));
+  check('Viewer cannot publish a business', denied.status === 403);
+  const saved = await api('PUT', catalog + '/mobile', policy, H(T.owner));
+  check('Owner can publish a private preview', saved.status === 200 && saved.json?.stable === 'hidden' && saved.json?.preview === 'private' && saved.json?.revision === 1);
   const BP = `${C}/release/beta`;
   const g0 = await api('GET', BP, undefined, H(T.adm));
   check('خواندن (admin): فقط فیلدهای شناخته — شناسه‌ها، زمان، انجام‌دهنده و نسخهٔ scope ِ ‎release‎؛ فیلدِ ناشناختهٔ بالادست نه',
