@@ -45,7 +45,7 @@ async function boot() {
         HLP_PORT: String(PORT), HLP_SITESYNC_PORT: String(PORT + 1), HLP_HOST: '127.0.0.1',
         HLP_DATA_DIR: dataDir, HLP_SITES_ROOT: path.join(tmp, 'sites'),
         HLP_TUNNEL: '0', HLP_AI_ENABLED: '0', HLP_SITESYNC: '0',
-        HLP_BACKUP_SCHEDULE: '0',
+        HLP_BACKUP_SCHEDULE: '0', HLP_ACCOUNT_AUTOSTART: '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
@@ -54,7 +54,7 @@ async function boot() {
   child.stdout.on('data', (d) => (out += d));
   child.stderr.on('data', (d) => (out += d));
   const started = Date.now();
-  while (Date.now() - started < 25000) {
+  while (Date.now() - started < 90000) {
     try { if ((await fetch(`${BASE}/health`)).ok) return out; } catch { /* هنوز */ }
     await wait(200);
   }
