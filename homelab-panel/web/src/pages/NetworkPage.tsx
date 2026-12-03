@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, Globe, Network as NetworkIcon, RefreshCw, Router, Wifi } from 'lucide-react';
-import { useApp } from '../app-context';
+import { useApp, useMetrics } from '../app-context';
 import { api } from '../api';
 import type { NetworkInfo } from '../types';
 import { Card, Loading, toast } from '../components/ui';
@@ -8,7 +8,8 @@ import { LiveChart } from '../components/charts';
 import { bytes, bytesPerSec, ltr } from '../format';
 
 export default function NetworkPage() {
-  const { t, metrics, history } = useApp();
+  const { t } = useApp();
+  const { metrics, history } = useMetrics();
   const [info, setInfo] = useState<NetworkInfo | null>(null);
   const [pingResult, setPingResult] = useState<{ avg: number | null; min: number | null; max: number | null; lossPercent: number } | null>(null);
   const [busy, setBusy] = useState(false);
