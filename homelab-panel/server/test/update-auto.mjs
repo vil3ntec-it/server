@@ -40,10 +40,31 @@ await fsp.writeFile(path.join(shellDir, 'shell.js'), '// پوستهٔ قدیمی
 const hits = { releases: 0, zip: 0 };
 let release = null; // انتشارِ فعلیِ «آن‌طرف»
 let zipFile = null;
+let denied = null;
+let conditional = 0;
+let pumpChecks = 0;
+const realNow = Date.now.bind(Date);
+let elapsed = 0;
+Date.now = () => realNow() + elapsed;
 const gh = http.createServer((req, res) => {
+  if (req.url === '/repos/x/pump/releases/latest') {
+    pumpChecks++;
+    res.writeHead(404);
+    return res.end('{}');
+  }
   if (req.url.startsWith('/repos/x/y/releases')) {
     hits.releases++;
-    res.writeHead(200, { 'content-type': 'application/json' });
+    if (denied) {
+      res.writeHead(denied.status, denied.headers);
+      return res.end(JSON.stringify({ message: denied.message }));
+    }
+    const etag = '"' + String(release?.target_commitish || 'empty') + '"';
+    if (req.headers['if-none-match'] === etag) {
+      conditional++;
+      res.writeHead(304);
+      return res.end();
+    }
+    res.writeHead(200, { 'content-type': 'application/json', etag });
     return res.end(JSON.stringify(release ? [release] : []));
   }
   if (req.url.startsWith('/zip/')) {
@@ -62,6 +83,7 @@ process.env.HLP_SERVER_ROOT = serverRoot;
 process.env.HLP_SHELL_DIR = shellDir;
 process.env.HLP_DATA_DIR = dataDir;
 process.env.HLP_UPDATE_REPO = 'x/y';
+process.env.HLP_PUMP_REPO = 'x/pump';
 process.env.HLP_GITHUB_API = GH;
 process.env.NO_PROXY = '127.0.0.1,localhost';
 delete process.env.HLP_AUTO_UPDATE;
@@ -128,9 +150,16 @@ try {
   const same = await updater.autoUpdateOnce({ restart: false });
   check('«تازه‌ترین است»', same.skipped && /تازه‌ترین/.test(same.reason), JSON.stringify(same));
   check('فقط فهرست پرسیده شد، zip نه', hits.releases === 1 && hits.zip === 0, JSON.stringify(hits));
+  elapsed += 61_000;
+  const both = await Promise.all([updater.checkForUpdate({ force: true }), updater.checkForUpdate()]);
+  check('درخواست همزمان یکی است، ۳۰۴ خوانده می‌شود و force فقط برای درخواست خودش اعمال می‌شود',
+    hits.releases === 2 && conditional === 1 && both[0].available && !both[1].available);
+  await updater.checkForUpdate();
+  check('بررسی دوباره در یک دقیقه درخواست شبکه نمی‌فرستد', hits.releases === 2);
 
   console.log('\n── نسخهٔ عقب‌تر هرگز خودکار نمی‌نشیند ──');
   release = releaseOf('0.0.1', 'b'.repeat(40));
+  elapsed += 61_000;
   const back = await updater.autoUpdateOnce({ restart: false });
   check('رد شد', back.skipped === true, JSON.stringify(back));
   check('و دانلود نشد', hits.zip === 0);
@@ -142,6 +171,7 @@ try {
     'README.md': 'ناقص',
   });
   release = releaseOf('9.9.8', 'c'.repeat(40));
+  elapsed += 61_000;
   let brokeErr = null;
   try { await updater.autoUpdateOnce({ restart: false }); } catch (e) { brokeErr = e; }
   check('نصب نشد و خطا داد', Boolean(brokeErr), brokeErr?.message);
@@ -166,6 +196,7 @@ try {
     'homelab-panel/desktop/app/shell.js': '// پوستهٔ تازه\n',
   });
   release = releaseOf('9.9.9', 'e'.repeat(40));
+  elapsed += 61_000;
   const t0 = Date.now();
   const ok = await updater.autoUpdateOnce({ restart: false });
   check('نصب شد', ok.ok === true && ok.to === '9.9.9', JSON.stringify({ ok: ok.ok, to: ok.to, reason: ok.reason }));
@@ -187,6 +218,51 @@ try {
   const busy2 = await updater.installLatest({ restart: false });
   check('installLatest هم همان را می‌گوید', busy2.reason === 'install_running');
   updater.markInstall({ running: false, phase: 'idle' });
+  elapsed += 61_000;
+  const reset = Math.ceil(Date.now() / 1000) + 900;
+  denied = { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) }, message: 'API rate limit exceeded' };
+  const atLimit = await updater.checkForUpdate();
+  const limitedHits = hits.releases;
+  const automatic = await updater.installLatest({ restart: false });
+  const forced = await updater.installLatest({ restart: false, force: true });
+  check('تا زمان بازگشت سهمیه هیچ نصب یا بررسی اجباری درخواست نمی‌فرستد',
+    atLimit.retryAt === reset * 1000 && hits.releases === limitedHits &&
+    [automatic, forced].every((r) => r.reason === 'github_unreachable' && r.info.retryAt === atLimit.retryAt));
+  const afterRestart = await import('../src/update/github.js?restart');
+  check('راه‌اندازی دوباره زمان انتظار را حفظ می‌کند',
+    (await afterRestart.checkForUpdate()).retryAt === atLimit.retryAt && hits.releases === limitedHits);
+  const pump = await import('../src/pumpupdates/mirror.js');
+  const pumpLimit = await pump.syncOnce().catch((e) => e);
+  check('آینهٔ پمپ از همان سهمیه استفاده می‌کند و هنگام انتظار تماسی نمی‌گیرد',
+    pumpLimit.retryAt === atLimit.retryAt && pumpChecks === 0);
+  elapsed += 901_000;
+  denied = { status: 429, headers: { 'retry-after': '120' }, message: 'Too many requests' };
+  const secondary = await updater.checkForUpdate();
+  check('پس از پایان سهمیه درخواست می‌رود و Retry-After نیز رعایت می‌شود',
+    hits.releases === limitedHits + 1 && secondary.retryAt > Date.now() + 118_000 && secondary.retryAt <= Date.now() + 120_000);
+  denied = null;
+  elapsed += 121_000;
+  const recovered = await updater.checkForUpdate();
+  check('دسترسی پس از رفع محدودیت خودکار برمی‌گردد', !recovered.error && recovered.latest === '9.9.9' && hits.releases === limitedHits + 2);
+  const missing = await pump.syncOnce().catch((e) => e.message);
+  const stillMissing = await pump.syncOnce().catch((e) => e.message);
+  check('آینه برای مخزن بی‌توکن و ۴۰۴ هر دو دقیقه یک درخواست نمی‌سازد',
+    missing === 'not_found_or_private_without_token' && stillMissing === missing && pumpChecks === 1);
+  const { latest: accountLatest } = await import('../src/account/updater.js');
+  let accountChecks = 0;
+  const accountFetch = async () => {
+    accountChecks++;
+    return new Response('{}', { status: 429, headers: { 'retry-after': '120' } });
+  };
+  const accountLimit = await accountLatest({ fetchImpl: accountFetch });
+  const accountRetry = await accountLatest({ fetchImpl: accountFetch });
+  check('بررسی حساب دلیل و زمان انتظار را می‌دهد و دوباره درخواست نمی‌فرستد',
+    accountLimit.code === 'github_rate_limited' && accountRetry.retryAt === accountLimit.retryAt && accountChecks === 1);
+  elapsed += 121_000;
+  const accountDenied = await accountLatest({ fetchImpl: async () => new Response('{"message":"Forbidden"}', {
+    status: 403, headers: { 'x-ratelimit-remaining': '10', 'x-ratelimit-reset': String(Math.ceil(Date.now() / 1000) + 900) },
+  }) });
+  check('خطای دسترسی عادی سهمیه محسوب نمی‌شود', accountDenied.code === 'http' && !accountDenied.retryAt);
 } catch (e) {
   fail++;
   console.log(`\n❌ ${e.message}\n${e.stack?.split('\n').slice(1, 5).join('\n') || ''}`);

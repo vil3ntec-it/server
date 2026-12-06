@@ -26,6 +26,7 @@ import { versionInfo } from '../version.js';
 import { run } from '../lib/exec.js';
 import { featureOn, disabledPayload } from '../lib/feature-gate.js';
 import { get as httpGet, getJson } from './http.js';
+import { checkQuota, observeQuota, quotaScope } from './github-quota.js';
 import { markOffline } from '../support/telegram-heartbeat.js';
 import {
   LAYOUT,
@@ -112,15 +113,41 @@ function githubHeaders() {
   return headers;
 }
 
-async function ghJson(pathname, { timeout = 20000 } = {}) {
-  const res = await getJson(`${API}${pathname}`, { headers: githubHeaders(), timeout });
-  if (res.status === 404) return null;
+const metadataCache = new Map();
+const metadataPending = new Map();
+const metadataTtl = 60_000;
+
+async function ghJson(pathname) {
+  const headers = githubHeaders();
+  const scope = quotaScope(API, headers.authorization);
+  const key = scope + pathname;
+  checkQuota(scope);
+  const cached = metadataCache.get(key);
+  if (cached && Date.now() < cached.until) return cached.value;
+  if (metadataPending.has(key)) return metadataPending.get(key);
+  if (cached?.etag) headers['if-none-match'] = cached.etag;
+  const pending = readMetadata(pathname, headers, scope, cached).then((entry) => {
+    if (metadataCache.size >= 32 && !metadataCache.has(key)) metadataCache.delete(metadataCache.keys().next().value);
+    metadataCache.set(key, entry);
+    return entry.value;
+  }).finally(() => metadataPending.delete(key));
+  metadataPending.set(key, pending);
+  return pending;
+}
+
+async function readMetadata(pathname, headers, scope, cached) {
+  const res = await getJson(`${API}${pathname}`, { headers, timeout: 20000 });
+  observeQuota(scope, res.status, res.headers, res.json?.message);
+  const until = Date.now() + metadataTtl;
+  if (res.status === 304 && cached) return { ...cached, until };
+  if (res.status === 404) return { value: null, until };
   if (res.status < 200 || res.status >= 300) {
     // پیامِ خودِ GitHub خواناتر از یک کدِ خشک است
     const detail = res.json?.message ? ` — ${res.json.message}` : '';
     throw new Error(`github_http_${res.status}${detail}`);
   }
-  return res.json;
+  if (res.json === null) throw new Error('github_invalid_json');
+  return { value: res.json, etag: res.headers?.etag, until };
 }
 
 /* ------------------------------ بررسی ---------------------------------- */
@@ -289,6 +316,7 @@ export async function checkForUpdate({ force = false } = {}) {
     return out;
   } catch (e) {
     out.error = e.message;
+    if (e.retryAt) out.retryAt = e.retryAt;
     return out;
   }
 }
@@ -667,13 +695,13 @@ export async function installLatest({ actor = 'admin', force = false, restart = 
   markInstall({ running: true, phase: 'check', got: 0, total: 0, why: '' });
   try {
     const info = await checkForUpdate({ force });
-    if (!info.available && !force) {
-      markInstall({ running: false, phase: 'idle' });
-      return { ok: false, reason: 'already_up_to_date', info };
-    }
     if (info.error) {
       markInstall({ running: false, phase: 'error', why: info.error });
       return { ok: false, reason: 'github_unreachable', info };
+    }
+    if (!info.available && !force) {
+      markInstall({ running: false, phase: 'idle' });
+      return { ok: false, reason: 'already_up_to_date', info };
     }
     const downloaded = await downloadUpdate(info);
     markInstall({ phase: 'install' });
@@ -767,6 +795,7 @@ export function startUpdateWatcher({ intervalMs = 6 * 3600 * 1000 } = {}) {
     try {
       if (autoInstallEnabled()) { await autoUpdateOnce(); return; }
       const info = await checkForUpdate();
+      if (info.error) return;
       if (info.available) {
         logEvent('info', 'panel', `نسخهٔ تازه در دسترس است: ${info.latest}`);
         setSetting('cc_update_pending', { latest: info.latest, at: Date.now() });

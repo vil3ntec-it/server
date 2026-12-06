@@ -32,6 +32,7 @@ import {
 } from './supervisor.js';
 import { probeAccountServer } from '../api/account-proxy.js';
 import { repoSlug, githubToken } from '../update/github.js';
+import { checkQuota, observeQuota, quotaScope } from '../update/github-quota.js';
 import { usable, versionAt, newer } from './bundle.js';
 
 /** برچسبِ انتشاری که بستهٔ آماده رویش می‌نشیند. */
@@ -68,9 +69,15 @@ export function installedDir() {
  */
 export async function latest({ fetchImpl = fetch } = {}) {
   try {
-    const res = await fetchImpl(`${API}/repos/${repoSlug()}/releases/tags/${RELEASE_TAG}`, {
-      headers: releaseHeaders('application/vnd.github+json'),
-    });
+    const headers = releaseHeaders('application/vnd.github+json');
+    const scope = quotaScope(API, headers.authorization);
+    checkQuota(scope);
+    const res = await fetchImpl(`${API}/repos/${repoSlug()}/releases/tags/${RELEASE_TAG}`, { headers });
+    let message = '';
+    if (res.status === 403) {
+      try { message = (await res.json())?.message || ''; } catch { /* empty response */ }
+    }
+    observeQuota(scope, res.status, res.headers, message);
     if (!res.ok) {
       return res.status === 404
         ? { ok: false, why: 'بستهٔ آمادهٔ سرورِ حساب هنوز منتشر نشده است', code: 'no_release' }
@@ -92,6 +99,7 @@ export async function latest({ fetchImpl = fetch } = {}) {
       at: body.published_at || '',
     };
   } catch (e) {
+    if (e.retryAt) return { ok: false, why: e.message, code: e.code, retryAt: e.retryAt };
     return { ok: false, why: 'به گیت‌هاب نرسیدیم', code: 'offline', detail: String(e?.message || e).slice(0, 200) };
   }
 }

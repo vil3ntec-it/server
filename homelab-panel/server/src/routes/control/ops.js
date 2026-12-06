@@ -226,7 +226,7 @@ router.post(
   rateLimit({ windowMs: 60000, max: 10 }),
   guard(async (req, res) => {
     const info = await updater.checkForUpdate({ force: bool(req.body?.force) });
-    setSetting('cc_update_pending', info.available ? { latest: info.latest, at: Date.now() } : null);
+    if (!info.error) setSetting('cc_update_pending', info.available ? { latest: info.latest, at: Date.now() } : null);
     res.json(info);
   })
 );

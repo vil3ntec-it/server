@@ -31,6 +31,7 @@ import { pipeline } from 'node:stream/promises';
 import { config } from '../config.js';
 import { get as httpGet, getJson } from '../update/http.js';
 import { githubToken } from '../update/github.js';
+import { checkQuota, observeQuota, quotaScope } from '../update/github-quota.js';
 import { LAYOUT } from '../update/layout.js';
 
 /**
@@ -556,16 +557,34 @@ async function syncCore({ log = () => {} } = {}) {
     await writeJsonAtomic(stateFile, state);
   };
 
-  //  ══ ۱) پرسش — با ETag، پس «چیزی عوض نشده» هیچ سهمی از سقفِ گیت‌هاب نمی‌خورد
   const h = headers();
+  const scope = quotaScope(api(), h.authorization);
+  const repo = pumpRepo();
+  if (!h.authorization && state.missingRepo === repo && state.missingUntil > Date.now()) {
+    throw new Error('not_found_or_private_without_token');
+  }
   if (state.etag && cur) h['if-none-match'] = state.etag;
-  const res = await getJson(`${api()}/repos/${pumpRepo()}/releases/latest`, { headers: h, timeout: 20_000 });
+  let res;
+  try {
+    checkQuota(scope);
+    res = await getJson(`${api()}/repos/${repo}/releases/latest`, { headers: h, timeout: 20_000 });
+    observeQuota(scope, res.status, res.headers, res.json?.message);
+  } catch (e) {
+    if (e.retryAt && state.error !== e.message) await note({ error: e.message });
+    throw e;
+  }
+  delete state.missingRepo;
+  delete state.missingUntil;
   if (res.status === 304) {
     await note({ error: null });
     return { changed: false, version: cur?.version || null };
   }
   if (res.status < 200 || res.status >= 300 || !res.json) {
     const why = res.status === 404 ? 'not_found_or_private_without_token' : `github_http_${res.status}`;
+    if (res.status === 404 && !h.authorization) {
+      state.missingRepo = repo;
+      state.missingUntil = Date.now() + 10 * 60_000;
+    }
     await note({ error: why });
     throw new Error(why);
   }
