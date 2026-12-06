@@ -48,10 +48,11 @@ if (/\.\.\.moduleMenu\('daily'\)/.test(daily)) {
   const shopManifest = read('modules/shop/index.ts');
   if (/group: 'daily', to: SHOP_HOME/.test(shopManifest) && /export const SHOP_HOME = '\/shop'/.test(read('modules/shop/host.ts'))) routes.splice(routes.indexOf('/codes'), 0, '/shop');
 }
-check('گروهِ «هر روز» از خودِ منو خوانده شد', routes.length >= 6, `${routes.length} آیتم`);
+check('گروهِ روزانه مسیرهای اصلی را دارد', ['/', '/shop', '/stations', '/support', '/codes'].every((to) => routes.includes(to)), routes.join(', '));
 
 /** هر مسیرِ منو ⇒ فایلِ صفحه‌اش. مسیری که این‌جا نباشد، آزمون را سرخ می‌کند. */
 const FILE_OF = {
+  '/support': 'pages/account/Support.tsx',
   '/': 'pages/Dashboard.tsx',
   '/assistant': 'pages/Assistant.tsx',
   '/control': 'pages/control/Command.tsx',
@@ -63,7 +64,7 @@ const FILE_OF = {
   '/codes': 'pages/Codes.tsx',
 };
 
-for (const to of routes) {
+for (const to of new Set([...routes, ...Object.keys(FILE_OF)])) {
   const file = FILE_OF[to];
   if (!file) { check(`صفحهٔ «${to}» در فهرستِ این آزمون هست`, false, 'به FILE_OF اضافه‌اش کنید'); continue; }
   const src = read(file);
@@ -77,7 +78,8 @@ for (const to of routes) {
   const live = /useLive\(/.test(src)
     || /useLoad<[^>]*>\([^;]*,\s*'[a-z]+'\s*\)/s.test(src)
     || /socket\.on\('[a-z]+:/.test(src);
-  check(`«${to}» زنده است`, live, file);
+  const supportLive = to === '/support' && /useLoad<[^\n]+support\/threads[^\n]+, 'support'\)/.test(src);
+  check(`«${to}» زنده است`, live || supportLive, file);
 
   /*
    *  ⛔ و نبضِ **کور** برنگردد.
@@ -337,7 +339,7 @@ check('۴.۲ داشبورد هر شش عدد را نشان می‌دهد',
     /function ExtendDialog/.test(read('pages/account/Customers.tsx'))
     && /customSpan/.test(read('pages/account/GrantSub.tsx')) && /endsAt/.test(read('pages/account/GrantSub.tsx')));
   check('⛔ داشبورد حالِ سرور را نشان نمی‌دهد — مانیتورینگ جای خودش است',
-    !/cpu\.usage|memory\.usage|disk\.usage|temperature/.test(dash) && /to="\/monitoring"/.test(dash));
+    !/cpu\.usage|memory\.usage|disk\.usage|temperature/.test(dash) && /to: '\/monitoring'/.test(dash));
   check('⇒ داشبورد فروش و اشتراکِ هر برنامه و پشتیبانی را می‌خواند',
     /sales\/summary/.test(dash) && /sales\/expiring/.test(dash) && /support\/threads/.test(dash) && /codes-admin\/live/.test(dash));
   check('⇒ کدها: تبِ هر برنامه در نشانی، و ساختِ کد از همان صفحه',
@@ -438,7 +440,7 @@ const boundary = read('components/PageBoundary.tsx');
 check('۵) پنل نگهبانِ خطای صفحه دارد',
   /getDerivedStateFromError/.test(boundary) && /componentDidCatch/.test(boundary));
 check('۵) و هر صفحه داخلِ همان نگهبان رندر می‌شود',
-  /<PageBoundary[^>]*>\s*<Outlet/.test(layout),
+  /<PageBoundary[^>]*>\s*<Suspense fallback=\{<Loading \/>\}>\s*<Outlet/.test(layout),
   'بی این، یک استثنا کلِ پنل را سفید می‌کند');
 /*
  *  ⚠️ `key` روی نگهبان لازم است، نه تجمل: بی آن، صفحه‌ای که یک بار شکست
@@ -587,7 +589,7 @@ check('⚠️ قاعده اتصالِ زنده را هم می‌شمارد، ن�
     && /import\.meta\.glob<[^>]*>\('\.\/modules\/\*\.tsx', \{ eager: true \}\)/.test(reg));
   const subnav = read('modules/shop/console/SubNav.tsx');
   check('⛔ پوسته: ردِ نان، جست‌وجوی سراسری، منوی گروه‌ها روی گوشی، «ساخته نشده» و «برای نقشِ شما نیست» ِ صادق',
-    /aria-label=\{tx\('ردِ نان'/.test(shell) && /<ConsoleSearch \/>/.test(shell) && /<optgroup/.test(shell)
+    /aria-label=\{tx\('مسیر این صفحه'/.test(shell) && /<ConsoleSearch \/>/.test(shell) && /<optgroup/.test(shell)
     && /<NotSupported/.test(shell) && /<Forbidden>/.test(shell));
   //  ۱.۵۱.۱: منوی بخش **جای** منوی پنل (drill-in) — نه ستونِ دومِ درونِ پوسته؛ یک خواندنِ مشترک برای هر دو
   check('⛔ منوی بخش در نوارِ کناریِ پنل (subnav)، نه ستونِ دوم؛ همان قاعدهٔ «ساخته + فایلِ وب»',
@@ -602,7 +604,7 @@ check('⚠️ قاعده اتصالِ زنده را هم می‌شمارد، ن�
     && /export function defineModule\(/.test(read('modules/shop/console/contract.ts')));
   //  ۱.۵۱.۰: مسیر از شناسنامهٔ ماژول (‎modules/shop/index.ts‎) و ‎App.tsx‎ همهٔ مسیرهای ماژول‌ها را زیرِ همان ‎Layout‎ می‌چیند
   check('⛔ ‎/shop‎ همان پوسته است', /routes: \[\{ path: SHOP_HOME, component: ConsoleShell \}\]/.test(read('modules/shop/index.ts'))
-    && /import ConsoleShell from '\.\/console\/Shell'/.test(read('modules/shop/index.ts'))
+    && /const ConsoleShell = lazy\(\(\) => import\('\.\/console\/Shell'\)\)/.test(read('modules/shop/index.ts'))
     && /PANEL_MODULES\.flatMap\(\(m\) => m\.routes\)\.map\(\(r\) => <Route key=\{r\.path\} path=\{r\.path\} element=\{<r\.component \/>\} \/>\)/.test(read('App.tsx')));
   const cdash = read('modules/shop/console/Dashboard.tsx');
   check('⛔ داشبوردِ پوسته: کارتِ هر ماژول در نگهبانِ خودش، منبع و زمان، نسنجیده گفته می‌شود، و صفرِ ساختگی نه',
@@ -707,7 +709,7 @@ console.log('\n── فاز ۱: «حسابِ من»، کاربرانِ پنل،
   walk(webSrc);
   check('۶-۶ ⛔ هیچ نشانی‌ای در رابط توکنِ نشست ندارد', offenders.length === 0, offenders.join(', '));
   check('۶-۶ دانلود با بلیتِ یک‌بارمصرف', /export async function openWithTicket/.test(apiSrc) && /\/api\/auth\/ticket/.test(apiSrc));
-  check('۶-۶ وب‌سوکت توکن را در `auth` ِ دست‌دادن می‌فرستد، نه نشانی', /io\(\{ auth: \{ token: getToken\(\) \}/.test(ctx));
+  check('۶-۶ وب‌سوکت توکن را در `auth` ِ دست‌دادن می‌فرستد، نه نشانی', /io\(\{ auth: \{ token: getToken\(\), panelFeeds: 1 \}/.test(ctx));
 
   const cloud = read('pages/StationsCloud.tsx');
   check('۶-۴ ⛔ رمزِ ارشد از وضعیت خوانده نمی‌شود؛ فقط نمایشِ یک‌بارهٔ مالک',

@@ -267,8 +267,8 @@ try {
   //  (پوستهٔ ۱۴۰۵/۰۸/۱۰) منوی گروه‌بندی‌شدهٔ ماژول‌ها از سرور — مالک همهٔ ماژول‌های ساخته را می‌بیند
   //  ۱.۵۱.۱: منوی بخش جای منوی پنل در نوارِ کناری است (drill-in)، نه ستونِ دوم درونِ ‎main‎
   const shopNav = await page.locator('aside nav[aria-label="ماژول‌های فروشگاه"]').innerText();
-  check('یازده ماژولِ ساختهٔ فروشگاه در منو', ['داشبورد', 'فروشگاه‌های عضو', 'اشتراک و مجوز', 'مالیِ مرکزی', 'نسخه‌ها و انتشار', 'سلامت و خطاها',
-    'تنظیماتِ مرکزی و پرچم‌ها', 'یکپارچه‌سازی و API', 'دفترِ رخداد', 'کدِ شاگرد', 'کاربران و نقش‌ها']
+  check('یازده ماژولِ ساختهٔ فروشگاه در منو', ['داشبورد', 'فروشگاه‌های عضو', 'اشتراک و مجوز', 'پرداخت‌ها و گزارش مالی', 'نسخه‌ها و انتشار', 'سلامت و خطاها',
+    'تنظیمات و امکانات دکان', 'یکپارچه‌سازی و API', 'دفترِ رخداد', 'کدِ شاگرد', 'کاربران و نقش‌ها']
     .every((x) => shopNav.includes(x)), shopNav.slice(0, 300));
   //  ⛔ آنلاین نیامده ⇒ «—»؛ پیامِ نخوانده صفرِ واقعی ⇒ «۰»
   const onlineCard = await page.locator('main .card', { hasText: 'آنلاین' }).first().innerText();
@@ -336,7 +336,7 @@ try {
     body.includes('دفترِ رخدادِ یکپارچه') && body.includes('admin.subscription_set') && body.includes('admin.vip_code_created')
       && body.includes('GET /api/audit') && body.includes('سرورِ حساب'), body.slice(0, 900));
   check('و یادداشتِ «انجام‌دهنده» (فاز ۳)', body.includes('actor.v1'));
-  check('ردِ نان: فروشگاه › … › دفترِ رخداد', (await page.locator('nav[aria-label="ردِ نان"]').innerText()).includes('دفترِ رخداد'));
+  check('ردِ نان: فروشگاه › … › دفترِ رخداد', (await page.locator('nav[aria-label="مسیر این صفحه"]').innerText()).includes('دفترِ رخداد'));
   let aq = auditQueries.length;
   await page.fill('main input[aria-label="شناسهٔ دکان"]', 'shp-1');
   await page.locator('main form button', { hasText: 'نشان بده' }).click();
@@ -345,7 +345,7 @@ try {
   check('۶-۷ «یک دکان»: نشانی ‎?tab=audit&shop=shp-1‎، پالایش در سرورِ حساب (shopId)، ردیفِ دکانِ دیگر نیست',
     /\/shop\?tab=audit&shop=shp-1$/.test(page.url()) && auditQueries.slice(aq).some((q) => q.shopId === 'shp-1')
       && body.includes('admin.subscription_set') && !body.includes('admin.vip_code_created'), `${page.url()} ${JSON.stringify(auditQueries.slice(aq))}`);
-  check('ردِ نان شناسهٔ دکان را دارد', (await page.locator('nav[aria-label="ردِ نان"]').innerText()).includes('shp-1'));
+  check('ردِ نان شناسهٔ دکان را دارد', (await page.locator('nav[aria-label="مسیر این صفحه"]').innerText()).includes('shp-1'));
   await page.goto(`${BASE}/logs?tab=audit`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   check('۶-۷ ⛔ نشانیِ کهنهٔ «لاگ‌ها ← دفتر» برای مدیر ⇒ همان ماژول در فروشگاه',
@@ -487,9 +487,9 @@ try {
   console.log('\n── پوسته: ردِ نان، جست‌وجو، کاربران و نقش‌ها، پرچمِ پرخطر، نگهبانِ ماژول، نقش، گوشی ──');
   caps = [...caps, 'admin-sessions.v1', 'search.v1'];
   body = await open('settings');
-  const crumb = await page.locator('nav[aria-label="ردِ نان"]').innerText();
-  check('ردِ نان: فروشگاه › دسترسی و تنظیمات › تنظیماتِ مرکزی و پرچم‌ها', /فروشگاه[\s\S]*دسترسی و تنظیمات[\s\S]*تنظیماتِ مرکزی و پرچم‌ها/.test(crumb), crumb);
-  check('منوی کناری: گروه‌ها و همین ماژول «جاری»', (await page.locator('aside nav[aria-label="ماژول‌های فروشگاه"] a[aria-current="page"]').innerText()).includes('تنظیماتِ مرکزی'));
+  const crumb = await page.locator('nav[aria-label="مسیر این صفحه"]').innerText();
+  check('ردِ نان: فروشگاه › دسترسی و تنظیمات › تنظیمات و امکانات دکان', /فروشگاه[\s\S]*دسترسی و تنظیمات[\s\S]*تنظیمات و امکانات دکان/.test(crumb), crumb);
+  check('منوی کناری: گروه‌ها و همین ماژول «جاری»', (await page.locator('aside nav[aria-label="ماژول‌های فروشگاه"] a[aria-current="page"]').innerText()).includes('تنظیمات و امکانات دکان'));
   //  ۱.۵۱.۱: کارتِ پرچم‌ها — دامنهٔ «همهٔ دکان‌ها» دستی، «ویرایش»، کلید، «ذخیرهٔ ۱ تغییر» (همان یک درخواست به سرورِ حساب)
   await page.locator('select[data-testid="flags-scope"]').selectOption('all');
   await page.waitForTimeout(300);
@@ -542,7 +542,7 @@ try {
   await page.locator('[role="listbox"] a', { hasText: 'دکانِ یک' }).first().click();
   await page.waitForTimeout(900);
   check('⇒ لینکِ مستقیم: ‎?tab=shops&shop=shp-1‎، پروندهٔ همان دکان، و ردِ نان با شناسه', /\/shop\?tab=shops&shop=shp-1$/.test(page.url())
-    && (await page.locator('nav[aria-label="ردِ نان"]').innerText()).includes('shp-1') && (await main()).includes('dev-h1'), page.url());
+    && (await page.locator('nav[aria-label="مسیر این صفحه"]').innerText()).includes('shp-1') && (await main()).includes('dev-h1'), page.url());
 
   //  کنسولِ یکپارچه: رزروِ پیشینِ ۴.۶ حالا ماژولِ واقعی است — سرورِ حسابِ بی `market-admin.v1` ⇒ «داده در دسترس نیست» با نامِ توانایی
   body = await open('market');
