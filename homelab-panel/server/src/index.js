@@ -75,6 +75,7 @@ import { runMigrations, dbVersion } from './lib/migrations.js';
 import { startDiscovery, stopDiscovery, serverCard, DISCOVERY_PORT } from './discovery.js';
 import { guardServer } from './lib/lan-guard.js';
 import { startBackupSchedule, stopBackupSchedule } from './storage/backup.js';
+import { startOffsiteRetry } from './backup/rotation.js';
 import { pruneAudit as pruneAppAudit } from './lib/audit.js';
 import { pruneTickets } from './lib/ws-ticket.js';
 import { rateLimit, pruneRateLimits, clientIp } from './lib/rate-limit.js';
@@ -983,6 +984,7 @@ if (deploy.features.discovery) startDiscovery();
 // با موتورِ اتوماسیون، پشتیبانِ روزانه/هفتگی کارِ همان موتور است (backup-daily،
 // backup-weekly) و این شمارنده روشن نمی‌شود — وگرنه دو بار گرفته می‌شد.
 if (!automationEnabled) startBackupSchedule();
+const offsiteRetry = startOffsiteRetry();
 
 // ۳) معیارهای زنده
 // روی ویندوز یک پروسهٔ PowerShell دائمی به‌جای ده‌ها بار باز و بسته کردن آن
@@ -1265,6 +1267,7 @@ async function shutdown(signal) {
     stopAllSiteTunnels();
     stopDiscovery();
     stopBackupSchedule();
+    clearInterval(offsiteRetry);
   } catch { /* بسته شده */ }
   try {
     stopMonitor();

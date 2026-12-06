@@ -71,7 +71,7 @@ export function hardenWebviewPrefs(webPreferences) {
  * @param {{ webContents: any }} win
  * @param {{ pages: () => string[], panelOrigin?: () => string | null, openExternal: (url: string) => unknown, log?: (m: string) => void }} opts
  */
-export function guardWindow(win, { pages, panelOrigin = () => null, openExternal, log = () => {} }) {
+export function guardWindow(win, { pages, panelOrigin = () => null, isServiceAdmin = () => false, openExternal, log = () => {} }) {
   const wc = win.webContents;
   //  Electron ≥ ۲۵: نشانی روی خودِ رخداد است؛ آرگومانِ دوم همان نشانیِ قدیمی (منسوخ)
   const stay = (kind) => (event, legacyUrl) => {
@@ -89,12 +89,24 @@ export function guardWindow(win, { pages, panelOrigin = () => null, openExternal
   });
   wc.on('will-attach-webview', (_event, webPreferences) => { hardenWebviewPrefs(webPreferences); });
   wc.on('did-attach-webview', (_event, guest) => {
+    if (isServiceAdmin(guest)) {
+      guest.setWindowOpenHandler(() => ({ action: 'deny' }));
+      const stayOnService = (event, url) => {
+        const current = originOf(guest.getURL());
+        if (!current || originOf(event.url ?? url) !== current) event.preventDefault();
+      };
+      guest.on('will-navigate', stayOnService);
+      guest.on('will-redirect', stayOnService);
+      return;
+    }
     guest.setWindowOpenHandler(({ url }) => {
       const origin = panelOrigin();
       if (origin && originOf(guest.getURL()) === origin && externalUrlOk(url)) {
         const target = new URL(url);
         if (target.pathname === '/admin/' && !target.username && !target.password && !target.search && !target.hash) {
-          Promise.resolve(openExternal(url)).catch(() => log('باز کردن پنل مدیر در مرورگر سیستم انجام نشد'));
+          if (target.protocol === 'https:' || ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)) {
+            wc.send('show-service-admin', target.href);
+          }
         }
       }
       return { action: 'deny' };

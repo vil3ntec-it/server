@@ -261,7 +261,9 @@ fs.appendFileSync(${JSON.stringify(path.join(tmp, 'push.log'))}, \`\${process.en
 
   check('با HLP_OFFSITE_CMD مقصد «دستورِ سفارشی» است', rotation.offsiteTarget().kind === 'command');
   await fsp.copyFile(stash, path.join(queueDir, 'b.zip.enc'));
-  const sentResult = await rotation.offsitePush();
+  const firstDelivery = rotation.offsitePush();
+  check('ارسال هم‌زمان همان کار فعال را دنبال می‌کند', firstDelivery === rotation.offsitePush());
+  const sentResult = await firstDelivery;
   check('هر دو فایلِ صف فرستاده شدند', sentResult.sent.sort().join(',') === 'a.zip.enc,b.zip.enc', JSON.stringify(sentResult));
   check('صف خالی شد', (await names(queueDir)).filter((n) => n.endsWith('.enc')).length === 0 && sentResult.pending === 0);
   check('فایل‌ها واقعاً به مقصد رسیدند', (await names(REMOTE)).join(',') === 'a.zip.enc,b.zip.enc');

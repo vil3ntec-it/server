@@ -81,12 +81,16 @@ try {
 
   console.log('\n── «چه خریده‌اید؟» ──');
   const text = await wiz.innerText();
-  check('سه گزینه + «سرورِ پنل‌دار» + یک خطِ cPanel', text.includes('چه خریده‌اید؟') && text.includes('VPS / سرورِ لینوکسی') && text.includes('هاستِ اشتراکی (cPanel)')
+  check('سه گزینه + «سرورِ پنل‌دار» + یک خطِ cPanel', text.includes('کدام دستگاه') && text.includes('VPS / سرورِ لینوکسی') && text.includes('هاستِ اشتراکی (cPanel)')
     && text.includes('کامپیوترِ دیگر در خانه') && text.includes('سرورِ پنل‌دار') && text.includes('سرورِ کامل نمی‌شود'), text);
   await shot(page, 'wizard-choose', card);
   let codes = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/fleet/codes')) codes++; });
   check('⛔ با باز شدنِ پنجره کدی ساخته نشد (فقط پس از انتخاب)', codes === 0);
+  await wiz.getByRole('button', { name: 'نصب خودِ مرکز فرمان روی VPS' }).click();
+  const independent = await page.locator('main pre').innerText();
+  check('مرکز مستقل به کد وصل نیاز ندارد', independent.endsWith('sudo VILL3N_DEPLOY=vps bash') && !independent.includes('JOIN_') && codes === 0);
+  await page.getByRole('button', { name: 'گزینهٔ دیگر' }).click();
 
   console.log('\n── VPS ──');
   await page.locator('[data-choice="vps"]').click();
@@ -97,7 +101,7 @@ try {
   check('⛔ یک خطِ آماده: install.sh از main + VILL3N_DEPLOY=vps + مرکزِ https + کد', cmd.startsWith('curl -fsSL https://raw.githubusercontent.com/vil3ntec-it/server/main/install.sh | sudo VILL3N_DEPLOY=vps')
     && cmd.includes(`VILL3N_JOIN_CENTER=${API_URL} `) && Boolean(m), cmd);
   const vtext = await vps.innerText();
-  check('کمینهٔ سخت‌افزار و راهِ SSH (ویندوز و گوشی)', /Ubuntu 22\.04 یا 24\.04/.test(vtext) && /۲ هستهٔ CPU/.test(vtext) && /۴۰ گیگ/.test(vtext) && /ssh root@/.test(vtext) && /Termius/.test(vtext), vtext.slice(0, 600));
+  check('کمینهٔ سخت‌افزار و راه ورود به VPS', /Ubuntu 22\.04 یا 24\.04/.test(vtext) && /۲ هستهٔ CPU/.test(vtext) && /۴۰ گیگ/.test(vtext) && /SSH/.test(vtext) && vtext.includes('کنسولِ همین VPS'), vtext.slice(0, 600));
   const cd = await page.locator('[data-testid="wizard-countdown"]').innerText();
   check('شمارشِ ۱۰ دقیقه (۹:۵x)', /^(10:00|9:5\d)$/.test(cd.trim()), cd);
   check('متنِ «فقط یک بار و تا ۱۰ دقیقه…»', vtext.includes('این کد فقط یک بار و تا ۱۰ دقیقه کار می‌کند و فقط برای وصل کردنِ سرورِ تازه به همین پنل است؛ بعد از وصل شدن دیگر لازم نیست'));
@@ -157,7 +161,8 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid="wizard-live"]')?.textContent?.includes('وصل شد ✓'), null, { timeout: 20000 }).catch(() => {});
   const ltext = await live.innerText();
   check('⛔ نمایندهٔ واقعی با همان کد ⇒ پنجره خودش «وصل شد ✓» با نامِ هاست', ltext.includes('وصل شد ✓') && ltext.includes('هاستِ cPanel'), `${ltext} | ${agentOut.slice(-300)}`);
-  await shot(page, 'wizard-connected', page.locator('main .card', { has: host }));
+  check('راهنمای انتقال بعد از اتصال', await page.getByRole('button', { name: 'این برنامه روی کدام سرور' }).isVisible());
+  await shot(page, 'wizard-connected', page.locator('main .card', { has: live }));
   await page.getByRole('button', { name: 'بستن' }).first().click();
   await page.waitForTimeout(800);
   check('فهرستِ «سرورهای من»: همان هاست با گونهٔ «هاستِ اشتراکی (فقط سرورِ حساب)»', (await page.locator('main').innerText()).includes('هاستِ اشتراکی (فقط سرورِ حساب)'));

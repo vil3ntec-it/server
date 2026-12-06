@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('cc', {
   getLogs: () => ipcRenderer.invoke('logs'),
   restart: () => ipcRenderer.invoke('restart'),
   openInBrowser: () => ipcRenderer.invoke('open-browser'),
+  onServiceAdmin: (fn) => {
+    const handler = (_event, url) => fn(url);
+    ipcRenderer.on('show-service-admin', handler);
+    return () => ipcRenderer.off('show-service-admin', handler);
+  },
   openDataFolder: () => ipcRenderer.invoke('open-data'),
   offlineKitAvailable: process.platform === 'win32',
   openOfflineKit: () => ipcRenderer.invoke('open-offline-kit'),

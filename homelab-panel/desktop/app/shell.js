@@ -26,6 +26,23 @@ const el = {
 };
 
 let loadedUrl = null;
+function closeServiceAdmin() {
+  $('serviceAdminHost').replaceChildren();
+  $('serviceAdminHost').hidden = true;
+  $('closeServiceAdmin').hidden = true;
+  if (!el.view.hidden) el.view.focus();
+}
+$('closeServiceAdmin').addEventListener('click', closeServiceAdmin);
+window.cc.onServiceAdmin((url) => {
+  const guest = document.createElement('webview');
+  guest.partition = 'service-admin';
+  guest.src = url;
+  const host = $('serviceAdminHost');
+  host.replaceChildren(guest);
+  host.hidden = false;
+  $('closeServiceAdmin').hidden = false;
+  $('closeServiceAdmin').focus();
+});
 /** ترمینال در پنجرهٔ خودش باز است؟ */
 let popped = false;
 
@@ -104,6 +121,7 @@ function applyStatus(s) {
   }
 
   if (s.status === 'error') {
+    closeServiceAdmin();
     el.view.hidden = true;
     el.placeholder.hidden = false;
     el.placeholder.querySelector('.spinner')?.remove();

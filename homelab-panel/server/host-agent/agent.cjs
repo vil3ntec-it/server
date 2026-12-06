@@ -78,12 +78,43 @@ function readReply(raw, centerKey, nodeId, nonce) {
 function stateDir() {
   return path.resolve(process.env.VILL3N_AGENT_DIR || path.join(os.homedir(), '.vill3n-agent'));
 }
+function protectKeyFile(file, create = false) {
+  if (process.platform !== 'win32') {
+    if (create) return fs.writeFileSync(file, '', { mode: 0o600, flag: 'wx' });
+    return fs.chmodSync(file, 0o600);
+  }
+  // A POSIX mode is ignored by Windows. Replace inherited and explicit ACEs with
+  // an owner-only DACL; this also repairs keys created by older agent versions.
+  const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const command = `
+    $ErrorActionPreference='Stop'
+    $file=$env:VILL3N_AGENT_ACL_PATH
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl=New-Object Security.AccessControl.FileSecurity
+    $acl.SetAccessRuleProtection($true,$false)
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow'))
+    if ($env:VILL3N_AGENT_ACL_CREATE -eq '1') {
+      $stream=[IO.FileStream]::new($file,'CreateNew',[Security.AccessControl.FileSystemRights]::FullControl,'None',4096,'None',$acl)
+      $stream.Dispose()
+    } else {
+      [IO.File]::SetAccessControl($file,$acl)
+    }
+  `;
+  require('node:child_process').execFileSync(powershell, ['-NoLogo','-NoProfile','-NonInteractive','-Command',command], {
+    windowsHide: true, stdio: ['ignore','ignore','pipe'], timeout: 15_000,
+    env: { ...process.env, VILL3N_AGENT_ACL_PATH: file, VILL3N_AGENT_ACL_CREATE: create ? '1' : '0' },
+  });
+}
 function writeSecret(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text, { mode: 0o600 });
-  fs.renameSync(tmp, file);
-  try { fs.chmodSync(file, 0o600); } catch { /* ویندوز */ }
+  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
+  protectKeyFile(tmp, true);
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
 }
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -136,7 +167,11 @@ function report(name, version, accountRunning) {
 async function join({ agentDir, dir = stateDir(), code = process.env.VILL3N_JOIN_CODE, name } = {}) {
   const linkFile = path.join(dir, 'link.json');
   const existing = readJson(linkFile);
-  if (existing && existing.status === 'active') return { ok: true, link: existing, already: true };
+  if (existing && existing.status === 'active') {
+    try { protectKeyFile(path.join(dir, 'node.key')); }
+    catch { return { ok: false, error: 'key_storage', message: 'دسترسی خصوصی به فایل کلید نماینده برقرار نشد.' }; }
+    return { ok: true, link: existing, already: true };
+  }
   const cfg = centerConfig(agentDir);
   const origin = checkCenterUrl(cfg.url);
   if (!origin) return { ok: false, error: 'bad_center', message: 'نشانیِ مرکز نیست یا https نیست (center.json یا VILL3N_JOIN_CENTER).' };

@@ -256,13 +256,16 @@ console.log('\n── ۸) با سرورِ بالا: میکروفونِ پنل ا
     const adminUrl = 'https://shop.example/admin/';
     const before = fake.calls.openExternal.length;
     const allowed = handler({ url: adminUrl });
-    check('پیوند مدیر از پنل فقط در مرورگر سیستم باز می‌شود',
-      allowed.action === 'deny' && fake.calls.openExternal.length === before + 1 && fake.calls.openExternal.at(-1) === adminUrl);
+    const adminRequests = () => host.sent.filter(([channel]) => channel === 'show-service-admin');
+    check('پنل مدیر در خود مرکز فرمان باز می‌شود',
+      allowed.action === 'deny' && fake.calls.openExternal.length === before && adminRequests().at(-1)?.[1] === adminUrl);
+    const requestCount = adminRequests().length;
+    handler({ url: 'http://shop.example/admin/' });
     handler({ url: 'file:///admin/' });
     handler({ url: 'https://shop.example/other' });
     source = 'https://other.example';
     handler({ url: adminUrl });
-    check('نشانی نامربوط و درخواست از مبدأ دیگر باز نمی‌شوند', fake.calls.openExternal.length === before + 1);
+    check('نشانی نامربوط و درخواست از مبدأ دیگر باز نمی‌شوند', fake.calls.openExternal.length === before && adminRequests().length === requestCount);
     check('پنلِ همین اجرا: میکروفون (فقط صدا) برای پیامِ صوتی ⇒ بله', (await ask('media', `${st.url}/account/support`, { mediaTypes: ['audio'] })) === true);
     check('پنلِ همین اجرا: کپی ⇒ بله', (await ask('clipboard-sanitized-write', `${st.url}/`)) === true);
     check('⛔ پنلِ همین اجرا: دوربین و اعلان ⇒ نه', (await ask('media', `${st.url}/`, { mediaTypes: ['video'] })) === false
