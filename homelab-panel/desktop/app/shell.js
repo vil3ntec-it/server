@@ -37,10 +37,9 @@ function clock(ts) {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-function appendLine(entry) {
-  const empty = el.termBody.querySelector('.empty');
-  if (empty) empty.remove();
-
+const logLimit = 3000;
+const pendingLines = [];
+function makeLine(entry) {
   const line = document.createElement('div');
   line.className = `line${entry.stream === 'err' ? ' err' : ''}`;
 
@@ -50,14 +49,35 @@ function appendLine(entry) {
   line.appendChild(ts);
   line.appendChild(document.createTextNode(entry.text));
 
-  el.termBody.appendChild(line);
-
-  // سقفِ سطرها تا حافظه پر نشود
-  while (el.termBody.childElementCount > 3000) el.termBody.firstElementChild.remove();
-  if (el.follow.checked) el.termBody.scrollTop = el.termBody.scrollHeight;
+  return line;
 }
 
+function flushLines() {
+  if (!pendingLines.length || el.term.hidden || document.hidden) return;
+  el.termBody.querySelector('.empty')?.remove();
+  const batch = document.createDocumentFragment();
+  for (const entry of pendingLines) batch.appendChild(makeLine(entry));
+  pendingLines.length = 0;
+  el.termBody.appendChild(batch);
+  while (el.termBody.childElementCount > logLimit) el.termBody.firstElementChild.remove();
+  scrollTerminalToEnd();
+}
+
+let framePending = false;
+function appendLine(entry) {
+  pendingLines.push(entry);
+  if (pendingLines.length > logLimit) pendingLines.shift();
+  if (el.term.hidden || document.hidden || framePending) return;
+  framePending = true;
+  requestAnimationFrame(() => {
+    framePending = false;
+    flushLines();
+  });
+}
+document.addEventListener('visibilitychange', flushLines);
+
 function setEmptyTerminal() {
+  pendingLines.length = 0;
   el.termBody.innerHTML = '<div class="empty">هنوز چیزی نوشته نشده.</div>';
 }
 
@@ -191,7 +211,7 @@ function setTerminalOpen(open, remember = true) {
   el.term.hidden = !open;
   el.btnTerminal.classList.toggle('on', open && !popped);
   el.btnTerminal.setAttribute('aria-pressed', String(open && !popped));
-  if (open) scrollTerminalToEnd();
+  if (open) { flushLines(); scrollTerminalToEnd(); }
   if (remember && !popped) window.cc.setUi({ terminalOpen: open }).catch(() => {});
 }
 
@@ -310,10 +330,13 @@ $('btnCopyApp').addEventListener('click', async () => {
       window.alert(res?.error || 'کپی نشد');
     }
   } finally {
-    setTimeout(() => { b.textContent = 'برنامه در پوشه'; b.disabled = false; }, 1600);
+    setTimeout(() => { b.textContent = 'کپی برنامه در پوشهٔ اطلاعات'; b.disabled = false; }, 1600);
   }
 });
-$('btnRestart').addEventListener('click', () => window.cc.restart());
+$('btnRestart').addEventListener('click', () => {
+  $('serverTools').hidePopover();
+  window.cc.restart();
+});
 $('btnClear').addEventListener('click', async () => {
   await window.cc.clearLogs();
   setEmptyTerminal();

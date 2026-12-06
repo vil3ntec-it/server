@@ -2,14 +2,14 @@
    پوستهٔ برنامهٔ ویندوز — همان زبانِ رنگیِ خودِ پنل، تمِ تیره
    --------------------------------------------------------------------------- */
 :root {
-  --surface-0: #101010;
-  --surface-1: #1a1a19;
-  --surface-2: #232322;
-  --text: #ffffff;
-  --text-soft: #c3c2b7;
-  --text-muted: #8d8c83;
-  --border: #32322f;
-  --brand: #3987e5;
+  --surface-0: #122126;
+  --surface-1: #193037;
+  --surface-2: #25424a;
+  --text: #f4faf7;
+  --text-soft: #d4e4df;
+  --text-muted: #afc6c2;
+  --border: #37535a;
+  --brand: #226b60;
   --good: #22a06b;
   --warn: #c98500;
   --bad: #e66767;
@@ -45,7 +45,26 @@ body { display: flex; flex-direction: column; }
   flex-shrink: 0;
   -webkit-app-region: drag;
 }
-.bar button, .bar input, .bar label { -webkit-app-region: no-drag; }
+.bar button, .bar input, .bar label, .server-tools { -webkit-app-region: no-drag; }
+.bar { min-height: 52px; padding: 6px 18px; gap: 12px; background: #153238; }
+.brand { white-space: nowrap; font-size: 15px; }
+.brand-mark { display: grid; place-items: center; border-radius: 9px; width: 32px; height: 32px; background: #ace6cb; color: #12382e; font: 700 23px/1 system-ui; }
+.server-state { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--border); }
+.server-state .dot { flex: none; }
+.tools-toggle { white-space: nowrap; }
+.bar .tools-toggle { background: #d5f3e5; color: #14342d; }
+.server-tools { position: fixed; inset: 48px auto auto 14px; margin: 0; width: min(276px, calc(100vw - 24px)); max-height: calc(100vh - 62px); overflow-y: auto; padding: 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text); box-shadow: 0 18px 48px #07151550; }
+.server-tools h2 { font-size: 12px; color: var(--text-muted); margin: 7px 8px 4px; }
+.server-tools h2:not(:first-child) { border-top: 1px solid var(--border); padding-top: 10px; }
+.server-tools .btn { width: 100%; text-align: start; display: block; padding: 8px 10px; background: transparent; border-color: transparent; font-size: 13px; }
+.server-tools .btn:hover, .server-tools .btn:focus-visible { background: var(--surface-2); }
+.server-tools .restart { color: #ffc1ae; }
+.btn:focus-visible { outline: 2px solid #86cfb5; outline-offset: 2px; }
+@media (max-width: 580px) {
+  .bar { padding-inline: 8px; gap: 6px; }
+  .server-state { padding-inline-start: 5px; }
+  .brand-mark { width: 24px; height: 24px; font-size: 17px; }
+}
 
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; }
 

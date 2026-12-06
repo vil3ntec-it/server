@@ -11,18 +11,23 @@
   <!-- ───────────────── نوار بالا ───────────────── -->
   <header class="bar">
     <span class="brand">
-      <span class="dot" id="dot"></span>
+      <span class="brand-mark" aria-hidden="true">⌘</span>
       مرکز فرمان
     </span>
-    <span class="status" id="statusText">در حال آماده‌سازی…</span>
+    <span class="server-state"><span class="dot" id="dot"></span><span class="status" id="statusText">در حال آماده‌سازی…</span></span>
     <span class="spacer"></span>
     <button class="btn" id="btnTerminal" title="نمایش یا بستن ترمینال">ترمینال</button>
-    <button class="btn" id="btnData" title="پوشه‌ای که اطلاعات آنجا ذخیره می‌شود">پوشهٔ اطلاعات</button>
-    <button class="btn" id="btnOfflineKit" hidden>پشتیبان انتقال آفلاین</button>
-    <button class="btn" id="btnCopyApp" title="خودِ برنامه هم داخلِ پوشهٔ اطلاعات کپی شود تا پوشه را بشود به کامپیوترِ دیگر برد و از همان‌جا باز کرد">برنامه در پوشه</button>
-    <button class="btn" id="btnBrowser" title="باز کردن در مرورگر">مرورگر</button>
-    <button class="btn" id="btnAutostart" title="برنامه با روشن شدنِ کامپیوتر خودش باز شود و سرور را بالا بیاورد" hidden>روشن با ویندوز</button>
-    <button class="btn" id="btnRestart" title="راه‌اندازی دوباره سرور">راه‌اندازی دوباره</button>
+    <button class="btn tools-toggle" popovertarget="serverTools">ابزارهای سرور <span aria-hidden="true">⌄</span></button>
+    <section id="serverTools" popover class="server-tools" aria-label="ابزارهای سرور">
+      <h2>فایل‌ها و انتقال</h2>
+      <button class="btn" id="btnData">باز کردن پوشهٔ اطلاعات</button>
+      <button class="btn" id="btnOfflineKit" hidden>پشتیبان انتقال آفلاین</button>
+      <button class="btn" id="btnCopyApp">کپی برنامه در پوشهٔ اطلاعات</button>
+      <h2>اجرای برنامه</h2>
+      <button class="btn" id="btnBrowser">باز کردن در مرورگر</button>
+      <button class="btn" id="btnAutostart" hidden>روشن با ویندوز</button>
+      <button class="btn restart" id="btnRestart">راه‌اندازی دوبارهٔ سرور</button>
+    </section>
   </header>
 
   <!-- ───────────────── بار اول: انتخاب پوشه ───────────────── -->

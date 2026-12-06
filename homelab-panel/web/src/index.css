@@ -437,3 +437,66 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Workspace surfaces follow the user's light/dark preference. */
+.command-workspace {
+  --surface-0: #f3f5f0;
+  --surface-1: #ffffff;
+  --surface-2: #edf3ee;
+  --surface-nav: #e3eee8;
+  --text-primary: #172e2b;
+  --text-secondary: #3a5852;
+  --text-muted: #546e66;
+  --border: #d5e0d9;
+  --border-strong: #aac1b5;
+  --accent: #176654;
+  --accent-ink: #ffffff;
+  --accent-soft: #dcf2e5;
+}
+:root[data-theme='dark'] .command-workspace {
+  --surface-0: #101c22;
+  --surface-1: #192b31;
+  --surface-2: #23383c;
+  --surface-nav: #173238;
+  --text-primary: #eef7f0;
+  --text-secondary: #c4d7d0;
+  --text-muted: #a4bbb3;
+  --border: #31474a;
+  --border-strong: #506c69;
+  --accent: #a4e3bf;
+  --accent-ink: #12362d;
+  --accent-soft: #254536;
+}
+.workspace-toolbar { min-height: 56px; }
+.workspace-toolbar > div:first-of-type > p { font-size: 16px; }
+.workspace-toolbar .btn { border-radius: 9px; min-height: 34px; }
+.workspace-search { background: var(--surface-2); }
+.workspace-search kbd { margin-inline-start: 12px; color: var(--text-muted); font: 11px/1.5 ui-monospace, monospace; }
+.command-workspace aside > div:first-child { min-height: 65px; }
+.command-workspace .nav-item { min-height: 40px; border-radius: 9px; }
+.command-workspace .nav-item.is-active { background: var(--accent); color: var(--accent-ink); }
+.command-workspace .nav-group-title { font-size: 13px; }
+.command-workspace aside nav > section + section { border-top: 1px solid var(--border); padding-top: 3px; }
+.command-workspace .page-title { font-size: clamp(20px, 2.1vw, 30px); }
+.command-workspace .card { border-radius: 16px; }
+.command-workspace main h1 { font-size: clamp(21px, 2.1vw, 30px); line-height: 1.5; }
+.command-workspace .card > header h2 { font-size: 15px; }
+.command-workspace .income-panel {
+  --text-primary: #f1fbf4;
+  --text-secondary: #d7ede2;
+  --text-muted: #c1d9cd;
+  --border: #437267;
+  --surface-0: #234f45;
+  --surface-1: #194437;
+  --surface-2: #305c4f;
+  color: var(--text-primary);
+  background: #194437;
+  border-color: #316153;
+}
+.income-panel dl > div:first-child { border-inline-start: 3px solid #a8e7bf; }
+.command-workspace .income-panel > header svg { color: #a8e7bf; }
+@media (min-width: 1024px) {
+  .workspace-toolbar { padding-inline: 26px; }
+  .command-workspace main { padding: 24px clamp(20px, 2.4vw, 44px); }
+  .workspace-search { min-width: 145px; justify-content: space-between; }
+}

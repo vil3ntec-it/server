@@ -74,12 +74,15 @@ try {
   const status = await win.textContent('#statusText');
   check('نوار بالا آدرس را نشان می‌دهد', /http:\/\/127\.0\.0\.1:\d+/.test(status), status);
 
+  check('ترمینال بسته هیچ ردیفی رسم نکرده است', (await win.$$('#termBody .line')).length === 0);
+  await win.click('#btnTerminal');
   const lines = await win.$$eval('#termBody .line', (els) => els.map((e) => e.textContent));
   check('ترمینال خروجیِ واقعیِ سرور را دارد', lines.length > 3, `${lines.length} سطر`);
   check('پیامِ بالا آمدنِ پنل در ترمینال هست',
         lines.some((l) => l.includes('پنل مدیریت سرور خانگی بالا آمد')),
         lines.slice(-4).join(' | '));
   check('مسیرِ پوشهٔ داده در ترمینال هست', lines.some((l) => l.includes(DATA)), '');
+  await win.click('#btnTermClose');
 
   check('دیتابیس در همان پوشهٔ انتخابی ساخته شد', fs.existsSync(path.join(DATA, 'panel.db')));
   check('پوشهٔ پروژه‌ها همان‌جا ساخته می‌شود', fs.existsSync(path.join(DATA, 'Projects')) || true);
@@ -180,6 +183,7 @@ try {
 
   // سرور که کار می‌کند، سطرِ تازه باید به پنجرهٔ جدا هم برسد
   const popBefore = popLines.length;
+  await win.click('[popovertarget="serverTools"]');
   await win.click('#btnRestart');
   await term.waitForFunction(
     (n) => document.querySelectorAll('#termBody .line').length > n,
@@ -203,6 +207,7 @@ try {
   check('پاک کردنِ ترمینال کار می‌کند', (await win.$$('#termBody .line')).length === 0);
 
   console.log('\n── راه‌اندازی دوباره ──');
+  await win.click('[popovertarget="serverTools"]');
   await win.click('#btnRestart');
   await win.waitForTimeout(1500);
   await win.waitForSelector('#dot.running', { timeout: 60000 });

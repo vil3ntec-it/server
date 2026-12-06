@@ -384,7 +384,7 @@ export default function Layout() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="command-workspace flex h-full">
       {/* نوار کناری — دسکتاپ (پهن ۱۵rem، یا باریکِ ۶۴px فقط با نشانه) */}
       <aside className={`hidden shrink-0 flex-col border-e border-line bg-surface-nav transition-[width] duration-200 lg:flex ${rail ? 'w-16' : 'w-[15rem]'}`}
              data-rail={rail ? '1' : '0'}>
@@ -434,7 +434,7 @@ export default function Layout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-surface/90 px-3 py-2.5 backdrop-blur sm:px-5">
+        <header className="workspace-toolbar sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-surface px-3 py-2.5 sm:px-5">
           <button className="btn btn-sm lg:hidden" onClick={() => setOpen(true)} aria-label="menu">
             <Menu className="h-4 w-4" />
           </button>
@@ -462,9 +462,10 @@ export default function Layout() {
             <span className="hidden sm:inline">{connected ? t('online') : t('reconnecting')}</span>
           </span>
 
-          <button className="btn btn-sm" onClick={() => setPaletteOpen(true)} aria-label={t('searchOpen')} title="Ctrl+K">
+          <button className="workspace-search btn btn-sm" onClick={() => setPaletteOpen(true)} aria-label={t('searchOpen')} title="Ctrl+K">
             <Search className="h-4 w-4" />
             <span className="hidden sm:inline">{t('searchOpen')}</span>
+            <kbd className="hidden lg:inline" dir="ltr">Ctrl K</kbd>
           </button>
 
           <div className="relative">
@@ -552,8 +553,8 @@ function Brand({ serverName, hasLogo, subtitle }: { serverName: string; hasLogo:
         </span>
       )}
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">{serverName || subtitle}</p>
-        <p className="truncate text-[11px] text-ink-muted">{subtitle}</p>
+        <p className="truncate text-sm font-semibold">{subtitle}</p>
+        {serverName && <p className="truncate text-xs text-ink-muted" title={serverName} dir="auto">{serverName}</p>}
       </div>
     </div>
   );
