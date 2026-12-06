@@ -418,7 +418,7 @@ function Conversation({ thread, onChanged, tick = 0 }: { thread: Thread; onChang
     setRecording({ started: Date.now() });
   }
 
-  //  شمارندهٔ ضبط — فقط تا وقتی ضبط روشن است
+  // نبضِ آگاهانه: شمارندهٔ زمانِ ضبط؛ تنها تا وقتی میکروفون روشن است.
   useEffect(() => {
     if (!recording) return;
     const t = setInterval(() => setRecSeconds(Math.floor((Date.now() - recording.started) / 1000)), 500);

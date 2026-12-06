@@ -95,13 +95,13 @@ export function Stat({
       role={onClick ? 'button' : undefined}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-medium text-ink-muted">{label}</p>
+        <p className="text-[13px] font-medium leading-5 text-ink-soft">{label}</p>
         {icon && <span style={{ color }}>{icon}</span>}
       </div>
       <p className="tnum mt-1.5 text-2xl font-semibold" style={{ color }}>
         {value}
       </p>
-      {sub != null && <p className="mt-0.5 text-[11px] text-ink-muted">{sub}</p>}
+      {sub != null && <p className="mt-1 text-xs leading-5 text-ink-soft">{sub}</p>}
     </div>
   );
 }
@@ -179,10 +179,12 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto pb-1">
+      <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 sm:flex-wrap">
       {tabs.map((tab) => (
         <button
           key={tab.id}
+            type="button"
+            aria-pressed={active === tab.id}
           onClick={() => onChange(tab.id)}
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition-colors ${
             active === tab.id ? 'font-semibold' : 'text-ink-soft hover:bg-surface-raised'

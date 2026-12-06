@@ -56,10 +56,10 @@ export default function Command() {
   const tunnelsOnline = counts.tunnels.byStatus?.online ?? 0;
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-7xl space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">{t('ccCommand')}</h1>
+          <h1 className="text-xl font-semibold">{t('ccCommand')}</h1>
           <p className="text-xs text-ink-muted">
             {data.panel.hostname} · {t('ccCurrentVersion')} {data.panel.version}
           </p>
@@ -160,7 +160,11 @@ export default function Command() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <details className="rounded-xl border border-line bg-surface">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+          {t('ccServers')} · {t('ccMonitoring')} · {t('ccStorage')}
+        </summary>
+        <div className="grid gap-4 p-3 lg:grid-cols-3">
         {/* ──────────────── سرورها ──────────────── */}
         <Card title={t('ccServers')} icon={<Server className="h-4 w-4" />} action={<Link className="btn btn-sm" to="/control/servers">{t('ccDetails')}</Link>}>
           <ul className="space-y-1.5">
@@ -237,6 +241,8 @@ export default function Command() {
           </div>
         </Card>
       </div>
+
+      </details>
 
       {data.ssl.length > 0 && (
         <Card title={t('ccSslExpires')} icon={<Cloud className="h-4 w-4" />}>

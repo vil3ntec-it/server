@@ -7,9 +7,10 @@
 //  ⛔ ماژولی که هنوز ساخته نشده صادقانه «ساخته نشده» است، بی دکمه و بی عدد.
 // ---------------------------------------------------------------------------
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BellRing, ExternalLink, Info, OctagonAlert } from 'lucide-react';
+import './dashboard.css';
+import { AlertTriangle, BellRing, Info, OctagonAlert } from 'lucide-react';
 
-import { Card, fmtTime, Guarded, type Load, Notice, StateLoading, type Tx, useLoad, usePick, useTx } from '../host';
+import { Card, fmtTime, Guarded, type Load, StateLoading, type Tx, useLoad, usePick, useTx } from '../host';
 import { Problem } from '../ShopConsole';
 import { minutesAgo, shown } from '../consoleData';
 import { Dash } from '../ShopDesk';
@@ -51,7 +52,7 @@ function Stamp({ item }: { item: Item }) {
   const at = item.at || item.receivedAt || null;
   const ago = at ? minutesAgo(at, Date.now()) : null;
   return (
-    <p className="mt-2 text-[10px] leading-relaxed text-ink-muted">
+    <p className="mt-2 text-xs leading-relaxed text-ink-muted">
       {tx('منبع', 'Source', 'سرچینه')}: <code dir="ltr" className="font-mono">{item.source || '—'}</code> ·{' '}
       {item.at ? tx('سنجیدهٔ منبع', 'measured at source', 'په سرچینه کې') : tx('رسیده به پنل', 'received by panel', 'پینل ته رسېدلی')} {fmtTime(at)}
       {ago !== null && ` (${tx('{n} دقیقه پیش', '{n} min ago', '{n} دقیقې مخکې', { n: shown(ago) })})`}
@@ -59,39 +60,45 @@ function Stamp({ item }: { item: Item }) {
   );
 }
 
-function ModuleCard({ info, item }: { info: ServerModule; item: Item | undefined }) {
+function ModuleRow({ info, item }: { info: ServerModule; item: Item | undefined }) {
   const tx = useTx();
   const pick = usePick();
   const def = WEB_MODULES.get(info.id);
   const Icon = def?.icon;
+  const title = pick(info.label);
   const link = info.built && def ? `/shop?tab=${info.id}` : null;
+  const details = item?.ok && item.reason !== 'no_summary' && Boolean(item.metrics?.length);
   return (
-    <Card title={<span className="flex items-center gap-2">{pick(info.label)}{info.spec && <span className="text-[10px] font-normal text-ink-muted" dir="ltr">{info.spec}</span>}</span>}
-          icon={Icon ? <Icon size={15} /> : undefined}
-          action={link ? <Link className="flex items-center gap-1 text-xs underline" to={link}>{tx('باز کن', 'Open', 'پرانیزئ')}<ExternalLink size={11} /></Link> : undefined}>
-      {!item ? <StateLoading /> : !info.built || item.reason === 'not_built' ? (
-        <p className="text-xs text-ink-muted">{tx('هنوز ساخته نشده — داده‌ای نشان داده نمی‌شود.', 'Not built yet — no data shown.', 'لا نه دی جوړ شوی — معلومات نه ښودل کېږي.')}</p>
-      ) : item.reason === 'no_summary' ? (
-        <p className="text-xs text-ink-muted">{tx('این ماژول خلاصهٔ عددی ندارد — از «باز کن» ببینید.', 'This module has no numeric summary — open it to see details.', 'دا ماډل شمېرنیز لنډیز نه لري — د جزییاتو لپاره یې پرانیزئ.')} —</p>
-      ) : !item.ok ? (
-        <div className="text-xs">
-          <p className="text-2xl font-semibold text-ink-muted">—</p>
-          <p className="mt-1 text-ink-muted">{tx('داده در دسترس نیست', 'Data not available', 'معلومات نشته')}: {item.error?.message || ''} <code dir="ltr">{item.error?.code}</code></p>
-        </div>
-      ) : (
-        <>
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
-            {(item.metrics || []).map((m) => (
+    <div className="py-3 first:pt-1 last:pb-1">
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && <Icon aria-hidden size={17} className="shrink-0 text-accent" />}
+        {link
+          ? <Link to={link} className="min-w-0 break-words font-medium hover:text-accent hover:underline">{title}</Link>
+          : <span className="min-w-0 break-words font-medium">{title}</span>}
+        {!info.built && <span className="ms-auto text-xs text-ink-soft">{tx('در دست ساخت', 'In development', 'تر جوړېدو لاندې')}</span>}
+      </div>
+      {!info.built ? null : !item ? <StateLoading /> : item.reason === 'error' || !item.ok && item.reason !== 'no_summary' ? (
+        <p className="mt-2 text-sm text-ink-soft">
+          {tx('داده در دسترس نیست', 'Data unavailable', 'معلومات نشته')} <code dir="ltr">{item.error?.code}</code>
+          {item.error?.message && <span className="block">{item.error.message}</span>}
+        </p>
+      ) : details ? (
+        <details className="mt-1 ps-7">
+          <summary className="w-fit cursor-pointer py-1 text-xs text-ink-soft hover:text-accent">
+            {tx('آمار بخش', 'Section metrics', 'د برخې شمېرې')}
+          </summary>
+          <dl className="my-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {item.metrics?.map((m) => (
               <div key={m.id} className="min-w-0">
-                <dt className="truncate text-[11px] text-ink-muted">{pick(m.label)}</dt>
-                <dd className="tnum truncate text-lg font-semibold" dir="auto">{value(tx, m)}</dd>
+                <dt className="break-words text-xs text-ink-soft">{pick(m.label)}</dt>
+                <dd className="tnum break-words text-base font-semibold" dir="auto">{value(tx, m)}</dd>
               </div>
             ))}
           </dl>
           <Stamp item={item} />
-        </>
-      )}
-    </Card>
+        </details>
+      ) : item.ok && item.reason !== 'no_summary' ? <Stamp item={item} /> : null}
+    </div>
   );
 }
 
@@ -103,7 +110,7 @@ function Alerts({ load, modules }: { load: Load<Summary>; modules: ServerModule[
   const failed = (Array.isArray(d?.items) ? d!.items : []).filter((x) => x.reason === 'error');
   const label = (id: string) => pick(modules.find((m) => m.id === id)?.label) || id;
   return (
-    <Card title={tx('خلاصهٔ هشدارها', 'Alerts summary', 'د خبرتیاوو لنډیز')} icon={<BellRing size={15} />}>
+    <Card title={tx('هشدارها', 'Alerts', 'خبرتیاوې')} icon={<BellRing size={15} />}>
       {load.error ? <Problem load={load as Load<unknown>} /> : !d ? <StateLoading /> : (
         <>
           {alerts.length === 0 ? (
@@ -117,7 +124,7 @@ function Alerts({ load, modules }: { load: Load<Summary>; modules: ServerModule[
                     <lv.Icon size={15} className="mt-0.5 shrink-0" style={{ color: lv.color }} />
                     <span className="min-w-0 flex-1">
                       {a.link ? <Link className="hover:underline" to={a.link}>{pick(a.text)}</Link> : pick(a.text)}
-                      <span className="block text-[10px] text-ink-muted">{label(a.module)} · <code dir="ltr">{a.source}</code> · {fmtTime(a.at)}</span>
+                      <span className="block text-xs text-ink-muted">{label(a.module)} · <code dir="ltr">{a.source}</code> · {fmtTime(a.at)}</span>
                     </span>
                   </li>
                 );
@@ -126,11 +133,16 @@ function Alerts({ load, modules }: { load: Load<Summary>; modules: ServerModule[
           )}
           {/* ⛔ «هشداری نیست» فقط برای منابعی که واقعاً جواب دادند — نسنجیده‌ها گفته می‌شوند، نه سبزِ دروغ */}
           {failed.length > 0 && (
-            <Notice tone="warn">
-              {tx('سنجیده نشد:', 'Could not check:', 'ونه کتل شو:')} {failed.map((f) => `${label(f.module)} (${f.error?.code || '—'})`).join('، ')}
-            </Notice>
+            <details className="mt-2 text-sm">
+              <summary className="w-fit cursor-pointer rounded py-1 font-medium" style={{ color: 'var(--status-warning)' }}>
+                {tx('وضعیت {n} بخش مشخص نیست', '{n} sections could not be checked', 'د {n} برخو حالت معلوم نه دی', { n: shown(failed.length) })}
+              </summary>
+              <ul className="mt-1 space-y-1 ps-4 text-xs text-ink-soft">
+                {failed.map((f) => <li key={f.module}>{label(f.module)} <code dir="ltr">{f.error?.code}</code></li>)}
+              </ul>
+            </details>
           )}
-          <p className="mt-2 text-[10px] text-ink-muted">{tx('منبع: ‎/console/summary‎ · دریافت', 'Source: /console/summary · received', 'سرچینه: /console/summary · ترلاسه')} {fmtTime(d.fetchedAt)}</p>
+          <p className="mt-2 text-xs text-ink-muted">{tx('منبع: ‎/console/summary‎ · دریافت', 'Source: /console/summary · received', 'سرچینه: /console/summary · ترلاسه')} {fmtTime(d.fetchedAt)}</p>
         </>
       )}
     </Card>
@@ -149,22 +161,25 @@ export default function ConsoleDashboard(_props: ModuleProps) {
   return (
     <div className="space-y-4">
       <Alerts load={sum} modules={modules} />
-
-      <section aria-label={tx('کارتِ ماژول‌ها', 'Module cards', 'د ماډلونو کارتونه')}>
-        {sum.error && <Problem load={sum as Load<unknown>} />}
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {modules.map((m) => (
-            <Guarded key={m.id} name={pick(m.label)} compact>
-              <ModuleCard info={m} item={sum.error ? { module: m.id, ok: false, reason: 'error', error: { code: sum.code, message: '' } } : items.find((x) => x.module === m.id)} />
-            </Guarded>
-          ))}
-        </div>
-      </section>
-
-      {/* نمای امروزِ میز — همان داشبوردِ پیشین (فهرستِ رو به پایان با ایمیل، رشته‌های پشتیبانی) */}
+      <div className="shop-dashboard-today">
       <Guarded name={tx('نمای امروز', 'Today', 'نن ورځ')}>
         <Dash />
       </Guarded>
+      </div>
+
+      <Card title={tx('بخش‌های فروشگاه', 'Shop sections', 'د پلورنځي برخې')}>
+        {mods.error ? <Problem load={mods as Load<unknown>} /> : !mods.data ? <StateLoading /> : (
+          <div className="grid gap-x-6 md:grid-cols-2">
+            {modules.map((m) => (
+              <Guarded key={m.id} name={pick(m.label)} compact>
+                <div className="border-b border-line">
+                  <ModuleRow info={m} item={sum.error ? { module: m.id, ok: false, reason: 'error', error: { code: sum.code, message: '' } } : items.find((x) => x.module === m.id)} />
+                </div>
+              </Guarded>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

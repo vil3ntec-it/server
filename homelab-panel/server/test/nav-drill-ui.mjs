@@ -43,6 +43,9 @@ const fake = http.createServer((req, res) => {
   if (p === '/api/admin/login') return j(200, { token: 'tok-1', expiresAt: NOW + 12 * 3600e3 });
   if (p === '/api/admin/me') return j(200, { admin: { id: 'a1', username: 'boss', role: 'superadmin' }, capabilities: ['flags.v1'], serverTime: NOW });
   if (p === '/api/admin/shops') return j(200, { total: 1, shops: [{ id: 'shp-1', name: 'دکانِ یک', status: 'active' }] });
+  if (p === '/api/admin/sales/summary') return j(200, { counts: {}, series: [], revenue: {} });
+  if (p === '/api/admin/sales/expiring') return j(200, { expiring: [], days: 30 });
+  if (p === '/api/admin/support/threads') return j(200, { threads: [], unread: 0 });
   if (p === '/api/admin/flags') return j(200, { scope: 'all', items: [], known: [{ key: 'shop.chat', scope: 'shop', default: false, what: 'گفت‌وگو با مشتری' }] });
   return j(404, { error: { code: 'not_found', message: 'این مسیر وجود ندارد' } });
 });
@@ -77,6 +80,10 @@ try {
   browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 950 } });
   const page = await ctx.newPage();
+  const subscriptions = [];
+  page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => {
+    if (typeof payload === 'string' && payload.startsWith('42["panel:feed"')) subscriptions.push(JSON.parse(payload.slice(2)));
+  }));
   page.on('pageerror', (e) => jsErrors.push(String(e.message)));
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.fill('input[autocomplete="username"]', 'admin');
@@ -94,6 +101,35 @@ try {
   const asideW = async () => (await page.locator('aside[data-rail]').boundingBox())?.width || 0;
   check('نوارِ پهن ~۲۴۰px', Math.abs((await asideW()) - 240) <= 2, String(await asideW()));
   await shot(page, 'menu-main');
+  const quick = page.getByRole('navigation', { name: 'دسترسی سریع' });
+  const waitForMetrics = async (enabled) => {
+    for (let i = 0; i < 80; i++) {
+      if (subscriptions.some(([, feed, on]) => feed === 'metrics' && on === enabled)) return true;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
+  check('خانه به جریان نمودار و سایت‌ها وصل نیست', subscriptions.length === 0);
+  await quick.getByRole('link', { name: /وضعیت سرور/ }).click();
+  await page.waitForFunction(() => location.pathname === '/monitoring');
+  await page.waitForSelector('main svg');
+  const started = await waitForMetrics(true);
+  await page.goBack();
+  await quick.waitFor();
+  check('فقط با حضور در مانیتورینگ داده زنده درخواست می‌شود و با برگشت قطع می‌شود',
+    started && await waitForMetrics(false), JSON.stringify(subscriptions));
+  await quick.getByRole('link', { name: /پشتیبان‌ها/ }).click();
+  await page.getByRole('heading', { name: 'پشتیبان‌ها', exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('heading', { name: 'پشتیبان‌ها', exact: true }).waitFor();
+  check('پیوند پشتیبان‌ها پس از بارگذاری دوباره هم همان بخش را باز می‌کند', page.url().endsWith('?tab=backups'));
+  await page.goBack();
+  await quick.waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  check('میانبرهای خانه در گوشی خوانا و در عرض صفحه هستند',
+    await quick.locator('a').count() === 3 && await quick.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shot(page, 'home-phone');
+  await page.setViewportSize({ width: 1400, height: 950 });
 
   console.log('\n── drill-in: فروشگاه جای منوی اصلی ──');
   await page.locator(`${MAIN_NAV} a[href="/shop"]`).click();
@@ -111,7 +147,7 @@ try {
   await shot(page, 'menu-shop');
   await page.locator(`${SHOP_NAV} a[href="/shop?tab=settings"]`).click();
   await page.waitForTimeout(500);
-  check('ماژولِ دیگر ⇒ همان منو، ردیفِ جاریِ تازه', (await page.locator(`${SHOP_NAV} a[aria-current="page"]`).innerText()).includes('تنظیماتِ مرکزی'));
+  check('ماژولِ دیگر ⇒ همان منو، ردیفِ جاریِ تازه', (await page.locator(`${SHOP_NAV} a[aria-current="page"]`).getAttribute('href')) === '/shop?tab=settings');
 
   await back.click();
   await page.waitForSelector(MAIN_NAV, { timeout: 5000 });
@@ -127,7 +163,7 @@ try {
   check('صفحهٔ دیگر ⇒ منوی اصلی', (await page.locator(MAIN_NAV).count()) === 1);
   await page.goBack({ waitUntil: 'networkidle' });
   await page.goBack({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(400);
+  await page.locator(SHOP_NAV).waitFor();
   check('⛔ برگشتِ مرورگر به ‎/shop‎ ⇒ منوی فروشگاه', (await page.locator(SHOP_NAV).count()) === 1, page.url());
   await page.goForward({ waitUntil: 'networkidle' });
   await page.goForward({ waitUntil: 'networkidle' });

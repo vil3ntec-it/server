@@ -69,9 +69,9 @@ export function hardenWebviewPrefs(webPreferences) {
 /**
  * نگهبان را روی یک پنجرهٔ پل‌دار می‌گذارد.
  * @param {{ webContents: any }} win
- * @param {{ pages: () => string[], openExternal: (url: string) => unknown, log?: (m: string) => void }} opts
+ * @param {{ pages: () => string[], panelOrigin?: () => string | null, openExternal: (url: string) => unknown, log?: (m: string) => void }} opts
  */
-export function guardWindow(win, { pages, openExternal, log = () => {} }) {
+export function guardWindow(win, { pages, panelOrigin = () => null, openExternal, log = () => {} }) {
   const wc = win.webContents;
   //  Electron ≥ ۲۵: نشانی روی خودِ رخداد است؛ آرگومانِ دوم همان نشانیِ قدیمی (منسوخ)
   const stay = (kind) => (event, legacyUrl) => {
@@ -88,6 +88,18 @@ export function guardWindow(win, { pages, openExternal, log = () => {} }) {
     return { action: 'deny' };
   });
   wc.on('will-attach-webview', (_event, webPreferences) => { hardenWebviewPrefs(webPreferences); });
+  wc.on('did-attach-webview', (_event, guest) => {
+    guest.setWindowOpenHandler(({ url }) => {
+      const origin = panelOrigin();
+      if (origin && originOf(guest.getURL()) === origin && externalUrlOk(url)) {
+        const target = new URL(url);
+        if (target.pathname === '/admin/' && !target.username && !target.password && !target.search && !target.hash) {
+          Promise.resolve(openExternal(url)).catch(() => log('باز کردن پنل مدیر در مرورگر سیستم انجام نشد'));
+        }
+      }
+      return { action: 'deny' };
+    });
+  });
   return win;
 }
 

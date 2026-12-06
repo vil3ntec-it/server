@@ -79,9 +79,9 @@ export default function ConsoleShell() {
     <div className="mx-auto flex max-w-7xl flex-col gap-3">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-lg font-semibold"><Store size={18} />{tx('فروشگاه', 'Shop', 'هټۍ')}</h1>
+          <h1 className="flex items-center gap-2 text-xl font-semibold"><Store size={19} />{info ? pick(info.label) : tx('فروشگاه', 'Shop', 'هټۍ')}</h1>
           {/* ردِ نان: فروشگاه › گروه › ماژول › (زیربخش) */}
-          <nav aria-label={tx('ردِ نان', 'Breadcrumb', 'د ډوډۍ نښه')} className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-ink-muted">
+          <nav aria-label={tx('مسیر این صفحه', 'Breadcrumb', 'د پاڼې لار')} className="mt-1 flex flex-wrap items-center gap-1 text-xs leading-6 text-ink-soft">
             <Link className="hover:underline" to="/shop">{tx('فروشگاه', 'Shop', 'هټۍ')}</Link>
             {group && <><Sep size={12} /><span>{pick(group.label)}</span></>}
             {info && <><Sep size={12} /><Link className="hover:underline" to={info.id === 'dash' ? '/shop' : `/shop?tab=${info.id}`} aria-current={crumb ? undefined : 'page'}>{pick(info.label)}</Link></>}

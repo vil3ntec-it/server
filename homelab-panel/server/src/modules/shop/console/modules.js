@@ -20,8 +20,8 @@ import { db, panelRoles } from '../host.js';
 /** گروه‌های منوی بخش — به همین ترتیب. */
 export const CONSOLE_GROUPS = Object.freeze([
   { id: 'overview', label: { fa: 'نمای کلی', en: 'Overview', ps: 'عمومي کتنه' } },
-  { id: 'shops', label: { fa: 'دکان‌ها و مشتری‌ها', en: 'Shops & customers', ps: 'هټۍ او پېرودونکي' } },
-  { id: 'money', label: { fa: 'پول', en: 'Money', ps: 'پیسې' } },
+  { id: 'shops', label: { fa: 'دکان‌ها و کارکنان', en: 'Shops & staff', ps: 'هټۍ او کارکوونکي' } },
+  { id: 'money', label: { fa: 'اشتراک و امور مالی', en: 'Subscriptions & finance', ps: 'ګډون او مالي چارې' } },
   { id: 'market', label: { fa: 'بازار و پیک', en: 'Market & couriers', ps: 'بازار او پېک' } },
   { id: 'ops', label: { fa: 'فنی و عملیات', en: 'Technical & operations', ps: 'تخنیکي او عملیات' } },
   { id: 'control', label: { fa: 'دسترسی و تنظیمات', en: 'Access & settings', ps: 'لاسرسی او تنظیمات' } },
@@ -41,16 +41,16 @@ export const CONSOLE_MODULES = Object.freeze([
 
   { id: 'shops', spec: '4.2', group: 'shops', order: 10, minRole: 'viewer',
     label: L('فروشگاه‌های عضو', 'Member shops', 'غړي هټۍ'), probe: '/api/account-admin/shops?limit=1' },
-  { id: 'subs', spec: '4.4', group: 'shops', order: 20, minRole: 'viewer',
+  { id: 'subs', spec: '4.4', group: 'money', order: 10, minRole: 'viewer',
     label: L('اشتراک و مجوز', 'Subscriptions & licences', 'ګډون او جواز'), probe: '/api/account-admin/shop-desk/groups' },
   { id: 'codes', spec: '', group: 'shops', order: 30, minRole: 'viewer',
     label: L('کدِ شاگرد', 'Staff codes', 'د شاګرد کوډ'), probe: '/api/account-admin/shop-desk/groups' },
   //  ممیزی §۳-۴ (۱.۵۰.۷۵) — ‎routes/console-image-bank.js‎: مرور/جست‌وجو برای همه؛ بازبینی admin (آن‌جا ارشد) + دلیل
-  { id: 'imagebank', spec: '', group: 'shops', order: 40, minRole: 'viewer',
+  { id: 'imagebank', spec: '', group: 'market', order: 30, minRole: 'viewer',
     label: L('بانکِ عکس', 'Image bank', 'د انځورونو بانک'), probe: '/api/account-admin/console/image-bank/status' },
 
-  { id: 'finance', spec: '4.5', group: 'money', order: 10, minRole: 'viewer',
-    label: L('مالیِ مرکزی', 'Central finance', 'مرکزي مالي'), probe: '/api/account-admin/console/finance/summary' },
+  { id: 'finance', spec: '4.5', group: 'money', order: 20, minRole: 'viewer',
+    label: L('پرداخت‌ها و گزارش مالی', 'Payments & financial reports', 'تادیات او مالي راپورونه'), probe: '/api/account-admin/console/finance/summary' },
 
   //  ۴.۶ و ۴.۷ — ‎routes/console-market.js‎ (خواندن پشتِ `market-admin.v1` / `delivery-watch.v1`؛ کارِ حساس admin + احرازِ دوباره)
   { id: 'market', spec: '4.6', group: 'market', order: 10, minRole: 'viewer',
@@ -72,7 +72,7 @@ export const CONSOLE_MODULES = Object.freeze([
   { id: 'users', spec: '4.3', group: 'control', order: 10, minRole: 'admin',
     label: L('کاربران و نقش‌ها', 'Users & roles', 'کاروونکي او رولونه'), probe: '/api/account-admin/console/admins' },
   { id: 'settings', spec: '4.12', group: 'control', order: 20, minRole: 'viewer',
-    label: L('تنظیماتِ مرکزی و پرچم‌ها', 'Central settings & flags', 'مرکزي تنظیمات او بیرغونه'), probe: '/api/account-admin/console/flags' },
+    label: L('تنظیمات و امکانات دکان', 'Shop settings & features', 'د هټۍ تنظیمات او ځانګړنې'), probe: '/api/account-admin/console/flags' },
   { id: 'integrations', spec: '4.13', group: 'control', order: 30, minRole: 'viewer',
     label: L('یکپارچه‌سازی و API', 'Integrations & APIs', 'یوځای کول او API'), probe: '/api/account-admin/console/system/providers' },
   { id: 'audit', spec: '', group: 'control', order: 40, minRole: 'viewer',

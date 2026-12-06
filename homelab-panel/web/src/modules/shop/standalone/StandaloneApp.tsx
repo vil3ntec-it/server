@@ -7,7 +7,7 @@
 //  ⛔ هیچ صفحه‌ای از پنل این‌جا نیست: فقط شناسنامهٔ ماژول (‎../index.ts‎) و تکه‌های ‎shared-pieces.json‎.
 //  ⛔ رمز هرگز نگه داشته نمی‌شود؛ فقط توکنِ نشست، همان‌جا که ‎api.ts‎ نگهش می‌دارد.
 // ---------------------------------------------------------------------------
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LogOut, Store } from 'lucide-react';
 
@@ -236,7 +236,7 @@ export default function StandaloneApp() {
   return (
     <Router>
       <AppStateProvider value={state}>
-        <Body state={state} />
+        <Suspense fallback={<Loading />}><Body state={state} /></Suspense>
         <ToastHost />
         <ReauthHost />
       </AppStateProvider>

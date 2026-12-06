@@ -35,6 +35,7 @@ const check = (name, ok, extra = '') => {
 
 /* ── ۰) فهرستِ سرور و فایل‌های وب، از خودِ کد ── */
 const { CONSOLE_MODULES, CONSOLE_GROUPS } = await import('../src/modules/shop/console/modules.js');
+const { db: fixtureDb } = await import('../src/db.js');
 const webDir = path.join(here, '..', '..', 'web', 'src', 'modules', 'shop', 'console', 'modules');
 const webIds = fs.readdirSync(webDir).filter((f) => f.endsWith('.tsx'))
   .map((f) => ({ f, id: (/defineModule\(\{\s*id:\s*'([a-z][a-z0-9-]*)'/.exec(fs.readFileSync(path.join(webDir, f), 'utf8')) || [])[1] }));
@@ -493,7 +494,8 @@ try {
   other?.kill('SIGTERM');
   fake.close();
   await new Promise((r) => setTimeout(r, 400));
-  await fsp.rm(tmp, { recursive: true, force: true });
+  fixtureDb.close();
+  await fsp.rm(tmp, { recursive: true, force: true, maxRetries: 5 });
 }
 
 if (fail) console.log("\n" + server.out.slice(-1500) + "\n---- other ----\n" + (other?.out || "").slice(-2500));

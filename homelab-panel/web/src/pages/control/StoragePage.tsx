@@ -2,6 +2,7 @@
 //  انبار — محلِ نگهداری، مصرفِ هر پروژه و بکاپ‌های همه
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Archive, FolderTree, HardDrive } from 'lucide-react';
 import { useApp } from '../../app-context';
 import { Card, Field, Loading, toast } from '../../components/ui';
@@ -12,7 +13,8 @@ import { ActionButton, Cell, Notice, Row, Table, Tabs } from '../../control/ui';
 
 export default function StoragePage() {
   const { t, lang } = useApp();
-  const [tab, setTab] = useState('projects');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'backups' ? 'backups' : 'projects';
   const [data, setData] = useState<StorageOverview | null>(null);
   const [backups, setBackups] = useState<Backup[]>([]);
   const [root, setRoot] = useState('');
@@ -87,7 +89,11 @@ export default function StoragePage() {
           { id: 'backups', label: t('ccBackups'), badge: backups.length },
         ]}
         active={tab}
-        onChange={setTab}
+        onChange={(id) => setParams((current) => {
+          if (id === 'backups') current.set('tab', id);
+          else current.delete('tab');
+          return current;
+        })}
       />
 
       {tab === 'projects' && (

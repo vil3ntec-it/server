@@ -194,7 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setConnected(false);
       return;
     }
-    const s = io({ auth: { token: getToken() }, transports: ['websocket', 'polling'] });
+    const s = io({ auth: { token: getToken(), panelFeeds: 1 }, transports: ['websocket', 'polling'] });
     s.on('connect', () => setConnected(true));
     s.on('disconnect', () => setConnected(false));
     s.on('connect_error', () => setConnected(false));
@@ -367,12 +367,40 @@ export function useApp() {
   return ctx;
 }
 
+type PanelFeed = 'metrics' | 'sites';
+const feedUsers = new WeakMap<Socket, Map<PanelFeed, number>>();
+
+function usePanelFeed(feed: PanelFeed) {
+  const { socket } = useApp();
+  useEffect(() => {
+    if (!socket) return;
+    const users = feedUsers.get(socket) ?? new Map<PanelFeed, number>();
+    feedUsers.set(socket, users);
+    users.set(feed, (users.get(feed) ?? 0) + 1);
+    const report = () => {
+      if (socket.connected) socket.emit('panel:feed', feed, document.visibilityState === 'visible');
+    };
+    report();
+    socket.on('connect', report);
+    document.addEventListener('visibilitychange', report);
+    return () => {
+      socket.off('connect', report);
+      document.removeEventListener('visibilitychange', report);
+      const remaining = (users.get(feed) ?? 1) - 1;
+      users.set(feed, remaining);
+      if (!remaining && socket.connected) socket.emit('panel:feed', feed, false);
+    };
+  }, [socket, feed]);
+}
+
 export function useMetrics() {
+  usePanelFeed('metrics');
   const ctx = useContext(MetricsCtx);
   if (!ctx) throw new Error('useMetrics must be used inside AppProvider');
   return ctx;
 }
 
 export function useLiveSites() {
+  usePanelFeed('sites');
   return useContext(SitesCtx);
 }

@@ -23,13 +23,14 @@
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Clock, CreditCard, Fuel, Hash, MessagesSquare, Store, Wallet } from 'lucide-react';
+import { Activity, Archive, ChevronLeft, Clock, Fuel, Hash, MessagesSquare, Store, Wallet } from 'lucide-react';
+import { moduleMenu } from '../modules/registry';
 import { api } from '../api';
 import { useLive } from '../useLive';
-import { Badge, Card, Empty, Skeleton } from '../components/ui';
+import { Badge, Card, Skeleton } from '../components/ui';
 import { Cell, Notice, Row, Stat, Table } from '../control/ui';
 import {
-  APP_LABEL, CURRENCY_LABEL, CloudProblem, PageHead, day, daysTone, fa, moment, money, useLoad, type AppId,
+  APP_LABEL, CloudProblem, PageHead, day, daysTone, fa, moment, money, useLoad, type AppId,
 } from './account/shared';
 import Revenue from './account/Revenue';
 import { subsPath } from './account/subsPath';
@@ -101,86 +102,87 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4">
-      <PageHead
-        title="داشبورد"
-        sub="فروش و اشتراک‌های هر برنامه، از سرورِ حساب — حالِ خودِ سرور در «مانیتورینگ» است"
-        actions={(
-          <>
-            {/* ⛔ بخشِ جدای «اشتراک‌ها» نیست (۱۴۰۵/۰۸/۰۹) — هر برنامه در بخشِ خودش */}
-            <Link to={subsPath('pump')} className="btn btn-sm btn-primary"><CreditCard className="h-4 w-4" /> اشتراکِ پمپ</Link>
-            <Link to={subsPath('shop')} className="btn btn-sm btn-primary"><CreditCard className="h-4 w-4" /> اشتراکِ فروشگاه</Link>
-            <Link to="/monitoring" className="btn btn-sm"><Activity className="h-4 w-4" /> مانیتورینگِ سرور</Link>
-          </>
-        )}
-      />
+      <PageHead title="مرکز فرمان" actions={
+        <nav aria-label="دسترسی سریع" className="flex flex-wrap items-center gap-2">
+          {[
+            ...moduleMenu('daily').filter((item) => item.key === 'navShops').map((item) => ({
+              to: item.to, icon: item.icon, title: 'مدیریت دکان‌ها',
+            })),
+            { to: '/monitoring', icon: Activity, title: 'وضعیت سرور' },
+            { to: '/control/storage?tab=backups', icon: Archive, title: 'پشتیبان‌ها' },
+          ].map(({ to, icon: Icon, title }) => (
+            <Link key={to} to={to} className="btn btn-sm"><Icon size={15} aria-hidden />{title}</Link>
+          ))}
+        </nav>
+      } />
 
       {summary.error && <CloudProblem code={summary.code} message={summary.error} onRetry={summary.reload} />}
 
-      {/* ── هر برنامه، یک کارت: اشتراک‌ها و فروشِ این ماه ───────────────────── */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {APPS.map((app) => {
-          const Icon = ICON[app];
-          const c = counts[app];
-          const soon = exp.filter((e) => e.app === app).length;
-          return (
-            <Card
-              key={app}
-              title={APP_LABEL[app]}
-              icon={<Icon className="h-4 w-4" />}
-              action={<Link className="btn btn-sm" to={subsPath(app)}>اشتراک‌های {APP_LABEL[app]}</Link>}
-            >
-              {summary.busy && !s ? <Skeleton rows={2} /> : (
-                <>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <Stat label="فعال" value={fa(c?.active)} tone="good" />
-                    <Stat label="رو به پایان (۳۰ روز)" value={expiring.data ? fa(soon) : '—'} tone={soon > 0 ? 'warn' : undefined} />
-                    <Stat label="تعلیق / منقضی" value={c ? fa((c.suspended || 0) + (c.expired || 0)) : '—'} tone={c && (c.suspended || c.expired) ? 'bad' : undefined} />
-                    <Stat label="حساب‌ها" value={fa(c?.tenants)} />
-                  </div>
-                  <p className="mt-3 text-sm">
-                    <span className="text-ink-muted">فروشِ این ماه: </span>
-                    <span className="tnum font-semibold">{moneyList(sumOf(s?.revenue, 'month', app))}</span>
-                    <span className="text-ink-muted"> · امسال: </span>
-                    <span className="tnum">{moneyList(sumOf(s?.revenue, 'year', app))}</span>
-                  </p>
-                </>
-              )}
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* ── درآمد — امروز، این ماه، امسال، و دوازده ماه ────────────────────── */}
-      <Card title="درآمد" icon={<Wallet className="h-4 w-4" />} action={<Link className="btn btn-sm" to="/sales">فروش و پرداخت‌ها</Link>}>
-        {summary.busy && !s ? <Skeleton rows={3} /> : (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Stat label="امروز" value={moneyList(sumOf(s?.revenue, 'today'))} />
-              <Stat label="این ماه" value={moneyList(sumOf(s?.revenue, 'month'))} tone="good" />
-              <Stat label="امسال" value={moneyList(sumOf(s?.revenue, 'year'))} />
-            </div>
-            {currencies.length === 0 ? (
-              <Empty title="هنوز پرداختی ثبت نشده" hint="با ثبتِ اولین پرداخت در «فروش»، نمودارِ دوازده ماه این‌جا می‌آید." />
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {currencies.map((cur) => (
-                  <div key={cur} className="rounded-xl border border-line p-3">
-                    <Revenue series={s?.series || []} currency={cur} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+        <Card className="income-panel min-w-0" title="درآمد اشتراک‌ها" icon={<Wallet size={17} />}
+          action={<Link className="btn btn-sm" to="/sales">فروش و پرداخت‌ها</Link>}>
+          {summary.busy && !s ? <Skeleton rows={3} /> : (
+            <>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
+                <div className="col-span-full rounded-xl bg-surface-sunken px-4 py-3">
+                  <dt className="text-sm text-ink-soft">این ماه</dt>
+                  <dd className="tnum mt-1 break-words text-3xl font-semibold text-ink">{moneyList(sumOf(s?.revenue, 'month'))}</dd>
+                </div>
+                {[['امروز', 'today'], ['امسال', 'year']].map(([label, period]) => (
+                  <div key={period}>
+                    <dt className="text-xs text-ink-soft">{label}</dt>
+                    <dd className="tnum mt-1 break-words text-base font-semibold">{moneyList(sumOf(s?.revenue, period))}</dd>
                   </div>
                 ))}
-              </div>
-            )}
-            <p className="text-[11px] text-ink-muted">
-              ارزها جمع نمی‌شوند: {Object.entries(CURRENCY_LABEL).map(([k, v]) => `${v} (${k})`).join(' · ')} هر کدام عددِ خودش را دارد.
-            </p>
-          </div>
-        )}
-      </Card>
+              </dl>
+              {currencies.length > 0 ? (
+                <div className="mt-4 grid gap-3 border-t border-line pt-3">
+                  {currencies.map((cur) => <Revenue key={cur} series={s?.series || []} currency={cur} />)}
+                </div>
+              ) : s && <p className="mt-4 border-t border-line pt-3 text-xs text-ink-soft">نمودار ماهانه هنوز داده‌ای ندارد.</p>}
+            </>
+          )}
+        </Card>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="min-w-0" title="اشتراک‌های برنامه‌ها" icon={<Store size={17} />}>
+          {summary.busy && !s ? <Skeleton rows={3} /> : (
+            <div className="divide-y divide-line">
+              {APPS.map((app) => {
+                const Icon = ICON[app];
+                const c = counts[app];
+                const soon = exp.filter((e) => e.app === app).length;
+                return (
+                  <section key={app} className="py-4 first:pt-0 last:pb-0">
+                    <Link to={subsPath(app)} className="mb-3 flex min-h-9 items-center gap-2 rounded-md text-sm font-semibold hover:text-accent">
+                      <Icon size={16} className="text-accent" /><span>{APP_LABEL[app]}</span>
+                      <ChevronLeft size={15} aria-hidden className="ms-auto" />
+                    </Link>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
+                      {[
+                        ['فعال', fa(c?.active)],
+                        ['پایان تا ۳۰ روز', expiring.data ? fa(soon) : '—'],
+                        ['تعلیق یا منقضی', c ? fa((c.suspended || 0) + (c.expired || 0)) : '—'],
+                        ['حساب‌ها', fa(c?.tenants)],
+                      ].map(([label, count]) => (
+                        <div key={label}><dt className="text-xs text-ink-soft">{label}</dt><dd className="tnum text-lg font-semibold">{count}</dd></div>
+                      ))}
+                    </dl>
+                    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
+                      <span>فروش این ماه <b className="tnum text-ink">{moneyList(sumOf(s?.revenue, 'month', app))}</b></span>
+                      <span>فروش امسال <b className="tnum text-ink">{moneyList(sumOf(s?.revenue, 'year', app))}</b></span>
+                    </p>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {/* ── رو به پایان ───────────────────────────────────────────────── */}
         <Card
-          className="lg:col-span-2"
+          className="min-w-0"
           title={`رو به پایان — ${fa(expiring.data?.days || 30)} روزِ آینده`}
           icon={<Clock className="h-4 w-4" />}
           action={<Link className="btn btn-sm" to="/sales?tab=expiring">همه</Link>}
@@ -211,16 +213,16 @@ export default function Dashboard() {
 
         {/* ── پشتیبانی ─────────────────────────────────────────────────── */}
         <Card
-          title="پشتیبانی — گفت‌وگوهای باز"
+          title="گفت‌وگوهای باز پشتیبانی"
           icon={<MessagesSquare className="h-4 w-4" />}
           action={<Link className="btn btn-sm" to="/support">صندوق</Link>}
         >
           {threads.error ? <CloudProblem code={threads.code} message={threads.error} onRetry={threads.reload} />
             : threads.busy && !threads.data ? <Skeleton rows={4} />
             : open.length === 0 ? <Notice tone="good">گفت‌وگوی بازی نیست.</Notice> : (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-line">
                 {open.slice(0, 6).map((t) => (
-                  <li key={t.id} className="rounded-xl border border-line p-2.5">
+                  <li key={t.id} className="py-2.5 first:pt-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-medium text-ink">{t.accountName || t.shopName || t.stationName || t.who || '—'}</p>
                       <div className="flex items-center gap-1.5">
@@ -244,9 +246,9 @@ export default function Dashboard() {
       <Card title="کدهای شش‌رقمی" icon={<Hash className="h-4 w-4" />} action={<Link className="btn btn-sm" to="/codes">همهٔ کدها</Link>}>
         {codes === null ? <Skeleton rows={1} /> : (
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="زندهٔ همین حالا" value={fa(codeStats.live)} />
+            <Stat label="کدهای فعال" value={fa(codeStats.live)} />
             <Stat label="ساخته‌شده در ۲۴ ساعت" value={fa(codeStats.today)} />
-            <Stat label="نرفته در ۲۴ ساعت" value={fa(codeStats.failed)} tone={codeStats.failed > 0 ? 'bad' : undefined} />
+            <Stat label="ارسال ناموفق در ۲۴ ساعت" value={fa(codeStats.failed)} tone={codeStats.failed > 0 ? 'bad' : undefined} />
           </div>
         )}
       </Card>

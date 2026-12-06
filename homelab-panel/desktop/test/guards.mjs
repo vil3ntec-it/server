@@ -250,6 +250,19 @@ console.log('\n── ۸) با سرورِ بالا: میکروفونِ پنل ا
   });
   const checkPerm = (...a) => (ses.checkHandler ? ses.checkHandler(...a) : 'بی گرداننده');
   if (st?.url) {
+    const host = fake.calls.windows.at(-1).webContents;
+    let source = st.url, handler;
+    host.emit('did-attach-webview', {}, { getURL: () => source, setWindowOpenHandler: (fn) => { handler = fn; } });
+    const adminUrl = 'https://shop.example/admin/';
+    const before = fake.calls.openExternal.length;
+    const allowed = handler({ url: adminUrl });
+    check('پیوند مدیر از پنل فقط در مرورگر سیستم باز می‌شود',
+      allowed.action === 'deny' && fake.calls.openExternal.length === before + 1 && fake.calls.openExternal.at(-1) === adminUrl);
+    handler({ url: 'file:///admin/' });
+    handler({ url: 'https://shop.example/other' });
+    source = 'https://other.example';
+    handler({ url: adminUrl });
+    check('نشانی نامربوط و درخواست از مبدأ دیگر باز نمی‌شوند', fake.calls.openExternal.length === before + 1);
     check('پنلِ همین اجرا: میکروفون (فقط صدا) برای پیامِ صوتی ⇒ بله', (await ask('media', `${st.url}/account/support`, { mediaTypes: ['audio'] })) === true);
     check('پنلِ همین اجرا: کپی ⇒ بله', (await ask('clipboard-sanitized-write', `${st.url}/`)) === true);
     check('⛔ پنلِ همین اجرا: دوربین و اعلان ⇒ نه', (await ask('media', `${st.url}/`, { mediaTypes: ['video'] })) === false

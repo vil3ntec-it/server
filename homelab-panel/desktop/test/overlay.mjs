@@ -83,6 +83,8 @@ try {
     check('پوستهٔ به‌روزرسانی‌شده بالا آمد', brand.includes('نسخهٔ تازه'), brand.trim());
 
     await win.waitForSelector('#dot.running', { timeout: 60000 });
+    if (await win.isHidden('#term')) await win.click('#btnTerminal');
+    await win.waitForSelector('#termBody .line');
     const lines = await win.$$eval('#termBody .line', (els) => els.map((e) => e.textContent));
     check('مغزِ به‌روزرسانی‌شده هم اجرا شد',
           lines.some((l) => l.includes('نشانهٔ مغزِ به‌روزرسانی‌شده')),

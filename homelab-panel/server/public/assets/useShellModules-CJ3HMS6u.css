@@ -1,0 +1,1 @@
+@media(max-width:639px){.shop-dashboard-today>div>div:first-child>.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.shop-dashboard-today>div>div:first-child>.grid>:last-child:nth-child(odd){grid-column:1 / -1}}
