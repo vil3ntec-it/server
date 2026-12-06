@@ -129,30 +129,10 @@ try {
 
   console.log('\n── ناوبریِ مرکز فرمان ──');
 
-  /*
-   *  کارهای هر روز باید بدونِ باز کردنِ هیچ گروهی دمِ دست باشند — و مهم‌تر،
-   *  بدونِ اسکرول. پیش از این نوزده آیتمِ همیشه‌باز بود و آخری‌ها زیرِ لبهٔ
-   *  صفحه می‌ماندند؛ «آدرس اینترنتی» یکی از همان‌ها بود و صاحبِ سرور فکر
-   *  می‌کرد اصلاً وجود ندارد.
-   */
   const navBox = page.locator('aside nav').first();
   const firstText = await navBox.innerText();
-  for (const label of ['مرکز فرمان', 'دستیار هوشمند', 'سایت‌ها', 'آدرس اینترنتی']) {
-    check(`«${label}» بدونِ باز کردنِ گروه دیده می‌شود`, firstText.includes(label), firstText.slice(0, 200));
-  }
-
-
-  /*
-   *  «مشتری‌ها و فروش» گروهِ بازِ منوست: اشتراک دادن، رسید بریدن و جوابِ
-   *  پشتیبانی کارِ هر روزِ صاحبِ سامانه است. پس مثلِ بقیهٔ کارهای هر روز
-   *  باید بی باز کردنِ هیچ گروهی دیده شود — و این سنجه **پیش از** باز
-   *  کردنِ گروه‌های دیگر می‌دود، چون آن‌ها حالشان را در حافظهٔ مرورگر
-   *  نگه می‌دارند و بعدش دیگر «حالتِ پیش‌فرض» نیست.
-   */
-  //  ⛔ «اشتراک‌ها» دیگر درِ منو ندارد (۱۴۰۵/۰۸/۰۹): اشتراکِ هر برنامه در
-  //  «پمپ‌بنزین‌ها» و «فروشگاه‌ها» است، که هر دو در گروهِ بازِ «هر روز»اند
-  for (const label of ['پمپ‌بنزین‌ها', 'فروشگاه‌ها', 'فروش', 'مرکز اعلان', 'پشتیبانی', 'وضعیت Sync']) {
-    check(`«${label}» بدونِ باز کردنِ گروه دیده می‌شود`, firstText.includes(label), firstText.slice(0, 300));
+  for (const href of ['/', '/stations', '/shop', '/support', '/codes']) {
+    check(`Daily navigation includes ${href}`, await navBox.locator(`a[href="${href}"]`).isVisible());
   }
   check('⛔ «اشتراک‌ها»ی جدا در منو نیست', !/(^|\n)اشتراک‌ها(\n|$)/.test(firstText), firstText.slice(0, 300));
 
@@ -162,14 +142,18 @@ try {
   });
   check('کلِ منو در قاب جا می‌شود و اسکرول نمی‌خواهد', fits);
 
-  // بقیه هست، فقط یک کلیک آن‌طرف‌تر
-  for (const group of ['مرکز فرمان', 'زیرساخت', 'عملیات', 'تنظیم و نگهداری']) {
-    await navBox.locator('button', { hasText: group }).first().click();
-  }
-  await page.waitForTimeout(300);
-  const navText = await navBox.innerText();
-  for (const label of ['سرورها', 'انبار', 'گاوصندوق', 'مانیتورینگ', 'لاگ‌ها', 'اتوماسیون', 'به‌روزرسانی', 'ترمینال']) {
-    check(`«${label}» با باز کردنِ گروه می‌آید`, navText.includes(label), navText.slice(0, 200));
+  for (const [group, links] of [
+    ['مشتری‌ها و فروش', ['/sales', '/notices']],
+    ['مدیریت سرور و داده‌ها', ['/control/servers', '/control/storage']],
+    ['سایت‌ها و شبکه', ['/domains', '/network']],
+    ['پایش و ابزارها', ['/monitoring', '/automation', '/logs', '/sync']],
+    ['امنیت', ['/control/vault']],
+    ['تنظیم و نگهداری', ['/account-server']],
+  ]) {
+    await navBox.getByRole('button', { name: group, exact: true }).click();
+    for (const href of links) {
+      check(`${group} → ${href}`, await navBox.locator(`a[href="${href}"]`).isVisible());
+    }
   }
 
   console.log('\n── صفحه‌ها در تمِ تیره ──');
@@ -188,7 +172,7 @@ try {
     //  ⛔ مدیر (همین آزمون) دفترِ **یکپارچه** را می‌بیند — فاز ۱ (۶-۷)، `pages/hubs.tsx`؛ بقیه همان «دفتر رخدادها»
     //  (از ۱.۵۰.۷۴ ⇒ ‎/logs?tab=audit‎ ⇒ ‎/shop?tab=audit‎: همان ماژول در بخشِ فروشگاه)
     ['/control/audit', 'دفترِ رخدادِ یکپارچه'],
-    ['/monitoring', 'مانیتورینگ'],
+    ['/monitoring', 'وضعیت سرور'],
     ['/logs', 'لاگ'],
     ['/control/updates', 'به‌روزرسانی'],
     ['/assistant', 'دستیار هوشمند'],
@@ -320,9 +304,9 @@ try {
   console.log('\n── جست‌وجوی سراسری (Ctrl+K) ──');
   await page.keyboard.press('Control+KeyK');
   await page.waitForTimeout(300);
-  const paletteOpen = await page.locator('input[placeholder]').count();
-  check('پنجرهٔ جست‌وجو با Ctrl+K باز می‌شود', paletteOpen > 0);
-  await page.keyboard.type('اعلان');
+  const paletteInput = page.locator('input[placeholder]:focus');
+  check('پنجرهٔ جست‌وجو با Ctrl+K باز می‌شود', await paletteInput.isVisible());
+  await paletteInput.fill('پیام به مشتریان');
   await page.waitForTimeout(250);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => location.pathname === '/notices', null, { timeout: 8000 });

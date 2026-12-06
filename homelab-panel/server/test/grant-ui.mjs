@@ -38,6 +38,7 @@ const NOW = Date.now();
 let caps = ['actor.v1', 'staff-perms.v1', 'image-changes.v1', 'support-access.v1'];
 let enforced = false;
 let granted = false;
+let grantStatus = 'pending';
 const unknown = new Set();
 const needGrant = () => caps.includes('support-grant-read.v1') && enforced && !granted;
 const GRANT_ERR = { error: { code: 'grant_required', message: 'برای این کار اجازهٔ زندهٔ دسترسیِ پشتیبانی به همین دکان لازم است' } };
@@ -58,7 +59,9 @@ const fake = http.createServer((req, res) => {
       return j(200, { shop: { id: 'shpA', name: 'دکانِ کریم' }, perms: { v: 1, catalog: [], roles: {}, members: [{ id: 'm1', userId: 'usr_1', name: 'کریمِ صاحب', role: 'owner', status: 'active' }] },
         devices: [{ id: 'dev_1', name: 'گوشیِ کریم', platform: 'android', status: 'active', member: { userId: 'usr_1', role: 'owner', name: 'کریمِ صاحب' } }] });
     }
-    if (p === '/api/admin/shops/shpA/access-grants') return j(200, { grants: [] });
+    if (p === '/api/admin/shops/shpA/access-grants') return j(200, { grants: enforced ? [{
+      id: 'grant-ui', scope: 'read_private', consent: 'tenant', status: grantStatus, requestedBy: 'admin', reason: 'Device check'
+    }] : [] });
     if (p === '/api/admin/shops/shpA/images/changes') {
       return j(200, { enabled: true, changes: [{ id: 'chg_1', note: 'عکس‌های تازه', status: 'applied', item_count: 1, created_by: 'usr_1', created_at: NOW - 5000 }] });
     }
@@ -183,6 +186,17 @@ try {
   check('پیوند در همان پرونده ⇒ کارتِ «دسترسیِ پشتیبانی» ِ همین دکان فوکوس و دیده (بی بارگذاری و بی رفتن)', await cardInView(page) && page.url() === url0,
     `${page.url()} ${await page.evaluate(() => document.activeElement?.id)}`);
 
+  const card = page.locator('#support-access');
+  check('Only actionable scopes are offered', !(await card.locator('option[value="view_as"]').count()));
+  granted = true;
+  grantStatus = 'active';
+  await page.waitForFunction((s) => document.querySelector(s)?.textContent?.includes('گوشیِ کریم'), STAFF, { timeout: 22000 });
+  check('Owner approval opens protected staff data on the same page', page.url() === url0 && (await card.innerText()).includes('فعال'));
+  granted = false;
+  grantStatus = 'revoked';
+  await card.getByRole('button', { name: 'تازه‌کردن وضعیت' }).click();
+  await page.waitForSelector(`${STAFF} [data-grant-required]`);
+  check('Revocation removes device data on the same page', !(await page.locator(STAFF).innerText()).includes('گوشیِ کریم') && (await card.innerText()).includes('لغوشده'));
   await page.goto(`${BASE}/shop?tab=imagebank`, { waitUntil: 'networkidle' });
   await page.locator('[data-changes-shop]').fill('shpA');
   await page.getByRole('button', { name: 'نشان بده' }).click();
