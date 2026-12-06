@@ -86,7 +86,8 @@ try {
   if (!CHROME) throw new Error('کرومیوم پیدا نشد — CHROME_PATH را بگذارید');
 
   browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
-  const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 950 } });
+  const page = await context.newPage();
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
@@ -96,9 +97,35 @@ try {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.fill('input[autocomplete="username"]', 'admin');
   await page.fill('input[type="password"]', 'ControlCenter!2026');
-  await page.locator('form button').last().click();
+  await page.locator('form button.btn-primary').click();
   await page.waitForSelector('aside nav', { timeout: 20000 });
   check('حسابِ مدیر ساخته شد و پنل باز شد', true);
+
+  // The feed has a pending build, but the panel denies the install to an operator.
+  const updatePage = await page.context().newPage();
+  await updatePage.route('**/api/control/update', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), pending: { latest: 'test', at: Date.now() } } });
+  });
+  let denial;
+  await updatePage.route('**/api/control/update/install', route => route.fulfill({ status: 403, json: denial }));
+  for (const [lang, button, message] of [
+    ['fa', 'دانلود و نصب', 'برای نصب به‌روزرسانی، با حساب مالک مرکز فرمان وارد شوید.'],
+    ['en', 'Download & install', 'Sign in as the Control Center owner to install this update.'],
+  ]) {
+    await page.evaluate(language => localStorage.setItem('hlp.lang', language), lang);
+    for (denial of [
+      { error: 'forbidden', detail: { role: 'operator', needed: 'admin' } },
+      { error: 'owner_only', message: 'Owner access required' },
+    ]) {
+      await updatePage.goto(BASE + '/control/updates');
+      await updatePage.getByRole('button', { name: button, exact: true }).click();
+      await updatePage.getByText(message, { exact: true }).waitFor();
+      check(`${denial.error} install notice in ${lang}`, true);
+    }
+  }
+  await updatePage.close();
+  await page.evaluate(() => localStorage.setItem('hlp.lang', 'fa'));
 
   console.log('\n── ناوبریِ مرکز فرمان ──');
 

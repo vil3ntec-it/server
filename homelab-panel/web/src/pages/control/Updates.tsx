@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useState } from 'react';
 import { Download, GitBranch, RefreshCw, ServerCog, Tag } from 'lucide-react';
-import { api, openWithTicket } from '../../api';
+import { api, ApiError, openWithTicket } from '../../api';
 import { useApp } from '../../app-context';
 import { Card, Field, Loading, Modal, toast } from '../../components/ui';
 import { dateTime, relative } from '../../format';
@@ -94,7 +94,9 @@ export default function Updates() {
       setSteps((res.steps as Step[]) || []);
       if (res.restart) setRestarting(true);
     } catch (e) {
-      toast((e as Error).message, 'bad');
+      toast(e instanceof ApiError && e.status === 403 && (e.code === 'forbidden' || e.code === 'owner_only')
+        ? t('ccInstallNeedsOwner')
+        : (e as Error).message, 'bad');
     } finally {
       load();
     }
