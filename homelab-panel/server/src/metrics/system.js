@@ -147,11 +147,19 @@ export async function readDisks({ force = false } = {}) {
   if (!force && diskCache.value && Date.now() - diskCache.at < DISK_CACHE_MS) return diskCache.value;
 
   const disks = [];
+  let awaitingWindowsSample = false;
 
   if (isWin) {
     // از نمونه‌بردارِ همیشه‌روشن خوانده می‌شود — بدون باز کردن PowerShell تازه
     const sample = winSample();
-    if (sample?.disk?.length) disks.push(...sample.disk);
+    if (sample?.disk?.length) {
+      disks.push(...sample.disk);
+    } else {
+      awaitingWindowsSample = true;
+      const mount = path.parse(path.resolve(process.env.HLP_DATA_DIR || '.')).root;
+      const info = await statfsInfo(mount);
+      if (info) disks.push({ mount, device: mount, fs: null, label: null, ...info });
+    }
   } else {
     const mounts = isLinux ? await linuxMounts() : [{ device: null, mount: '/', fs: null }];
     if (isMac) {
@@ -211,8 +219,8 @@ export async function readDisks({ force = false } = {}) {
     free: totals.free,
     usage: totals.total > 0 ? Math.round((totals.used / totals.total) * 1000) / 10 : 0,
   };
-  // روی ویندوز تا اولین نمونهٔ سنجشگر نرسیده، نتیجهٔ خالی را کش نمی‌کنیم
-  diskCache = { at: isWin && !uniq.length ? 0 : Date.now(), value };
+  // Replace the startup volume with the full sample as soon as the sampler is ready.
+  diskCache = { at: awaitingWindowsSample ? 0 : Date.now(), value };
   return value;
 }
 

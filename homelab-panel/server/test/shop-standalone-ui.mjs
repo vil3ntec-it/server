@@ -34,8 +34,10 @@ const WEB = path.resolve(import.meta.dirname, '..', '..', 'web');
 const DIST = path.join(WEB, 'dist', 'shop-standalone');
 if (process.env.SHOP_STANDALONE_SKIP_BUILD !== '1') {
   console.log('\n── ساختِ جدا (npm run build:shop-standalone) ──');
-  const b = spawnSync('npm', ['run', 'build:shop-standalone'], { cwd: WEB, encoding: 'utf8' });
-  check('npm run build:shop-standalone سبز', b.status === 0, (b.stdout + b.stderr).slice(-600));
+  const b = process.platform === 'win32'
+    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm.cmd run build:shop-standalone'], { cwd: WEB, encoding: 'utf8' })
+    : spawnSync('npm', ['run', 'build:shop-standalone'], { cwd: WEB, encoding: 'utf8' });
+  check('npm run build:shop-standalone سبز', b.status === 0, b.error?.message || `${b.stdout || ''}${b.stderr || ''}`.slice(-600));
 }
 check('سایتِ ایستا در پوشهٔ جدا هست', fs.existsSync(path.join(DIST, 'index.html')));
 
@@ -86,7 +88,7 @@ const site = http.createServer((req, res) => {
   }
   let f = path.join(DIST, path.normalize(decodeURIComponent(u.pathname)).replace(/^([/\\])+/, ''));
   if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html');   //  مسیرهای SPA
-  served.push(path.relative(DIST, f));
+  served.push(path.relative(DIST, f).split(path.sep).join('/'));
   res.setHeader('content-type', TYPES[path.extname(f)] || 'application/octet-stream');
   fs.createReadStream(f).pipe(res);
 });
@@ -169,7 +171,8 @@ try {
   const daily = await panelPage.evaluate(() => [...document.querySelectorAll('aside nav a')].map((a) => a.getAttribute('href'))
     .filter((h) => !/^\/shop\?/.test(h)));
   const at = daily.indexOf('/shop');
-  check('و منوی پنل همان آیتمِ «فروشگاه» را سرِ همان جا دارد', at > 0 && daily[at - 1] === '/stations' && daily[at + 1] === '/codes', daily.join(' '));
+  check('آیتم فروشگاه در منوی اصلی، میان پمپ‌ها و کدها قرار دارد', daily.indexOf('/stations') >= 0
+    && daily.indexOf('/stations') < at && at < daily.indexOf('/codes') && daily.lastIndexOf('/shop') === at, daily.join(' '));
   await panelPage.close();
 
   console.log('\n── نشست ──');

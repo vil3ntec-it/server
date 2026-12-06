@@ -42,7 +42,7 @@ import {
 } from './host';
 import ShopFinance from './ShopFinance';
 import StaffCard from './console/StaffCard';
-import SupportAccessCard from './console/SupportAccessCard';
+import SupportAccessCard, { useShopAccess } from './console/SupportAccessCard';
 import BetaCard from './console/BetaCard';
 import TenantBackupsCard from './console/TenantBackupsCard';
 import ContractCard from './console/ContractCard';
@@ -370,6 +370,7 @@ function HoldsView({ shopId, data, onChanged }: { shopId: string; data: ShopHold
 
 function ShopDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useApp();
+  const access = useShopAccess(id);
   const sync = useLoad<{ devices?: SyncDevice[] }>(`/api/account-admin/sync/status?app=shop&account=${encodeURIComponent(id)}&limit=50`, [id]);
   const health = useLoad<ShopHealth | Unavailable>(CONSOLE.shopHealth(id), [id]);
   const holds = useLoad<ShopHolds | Unavailable>(CONSOLE.shopHolds(id), [id]);
@@ -387,9 +388,9 @@ function ShopDetail({ id, onClose }: { id: string; onClose: () => void }) {
         ? <NotAvailable data={health.data} /> : <ShopHealthView h={health.data} />}
 
       {/* ممیزی §۳-۴ (۱.۵۰.۷۵): کارکنان، مجوزها و دستگاه‌های همین دکان — تا امروز فقط در ‎/admin/‎ ِ سرورِ حساب */}
-      <div className="mt-4"><StaffCard shopId={id} /></div>
+      <div className="mt-4"><StaffCard key={access.readAccess} shopId={id} /></div>
       {/* ۱.۵۰.۹۰ (۲-۹، G1): اجازهٔ موقتِ دسترسیِ پشتیبانی به دادهٔ همین دکان (ACP-D1/D2) */}
-      <div className="mt-4"><SupportAccessCard shopId={id} /></div>
+      <div className="mt-4"><SupportAccessCard shopId={id} load={access.load} /></div>
       {/* ۱.۵۰.۸۰ (S11): پشتیبان‌های خودِ همین دکان (فهرست و سهم) — تا امروز فقط در ‎/admin/‎ ِ سرورِ حساب */}
       <div className="mt-4"><TenantBackupsCard app="shop" tenantId={id} /></div>
 
@@ -454,7 +455,7 @@ export function ShopsTab({ params, setParams }: { params?: URLSearchParams; setP
           </select>
         )}
       </div>
-      {open && <ShopDetail id={open} onClose={() => setOpen('')} />}
+      {open && <ShopDetail key={open} id={open} onClose={() => setOpen('')} />}
       <Card title={t('scShops')} icon={<Store size={16} />}>
         {load.error ? <Problem load={load as Load<unknown>} /> : !load.data ? <Loading /> : (
           <>

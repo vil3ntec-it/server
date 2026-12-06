@@ -49,12 +49,30 @@ const statusLabel = (tx: Tx, s: string) => ({
   revoked: tx('لغوشده', 'Revoked', 'لغوه شوی'), denied: tx('ردِ دکان', 'Denied by the shop', 'هټۍ رد کړ'),
 } as Record<string, string>)[s] || s || '—';
 
-export default function SupportAccessCard({ shopId }: { shopId: string }) {
+export function useShopAccess(shopId: string) {
+  const load = useLoad<Doc | Unavailable>(`/api/account-admin/console/shops/${encodeURIComponent(shopId)}/access-grants`, [shopId]);
+  const grants = load.data && !isUnavailable(load.data) ? load.data.grants : [];
+  const watching = grants.some((g) => g.status === 'pending' || g.status === 'active');
+  const readAccess = grants.filter((g) => g.scope === 'read_private' && g.status === 'active').map((g) => g.id).sort().join(',');
+  const { busy, reload } = load;
+  useEffect(() => {
+    if (!watching || busy) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void reload(); };
+    const timer = window.setTimeout(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [watching, busy, reload, load.at]);
+  return { load, readAccess };
+}
+
+export default function SupportAccessCard({ shopId, load }: { shopId: string; load: Load<Doc | Unavailable> }) {
   const tx = useTx();
   const { can } = useApp();
   const admin = can('admin');
   const base = `/api/account-admin/console/shops/${encodeURIComponent(shopId)}/access-grants`;
-  const load = useLoad<Doc | Unavailable>(base, [shopId]);
   const [mode, setMode] = useState<Mode | null>(null);
   const [minutes, setMinutes] = useState('60');
   const [scope, setScope] = useState('read_private');
@@ -101,7 +119,7 @@ export default function SupportAccessCard({ shopId }: { shopId: string }) {
       setDone({ tone: 'good', text: tx('اجازه لغو شد', 'Access revoked', 'لاسرسی لغوه شو') });
     } else if (mode.kind === 'request') {
       await api(`${base}`, { method: 'POST', body: { ...x, confirm: true, minutes: m, scope } });
-      setDone({ tone: 'good', text: tx('درخواست رفت — تا صاحبِ دکان در برنامه‌اش بپذیرد «منتظر» می‌ماند', 'Request sent — it stays pending until the shop owner accepts in their app', 'غوښتنه ولېږل شوه') });
+      setDone({ tone: 'good', text: tx('درخواست برای صاحب دکان فرستاده شد.', 'Request sent to the shop owner.', 'غوښتنه ولېږل شوه') });
     } else {
       const out = await api<{ notified: boolean }>(`${base}/break-glass`, { method: 'POST', body: { ...x, confirm: true, minutes: m, scope, password } });
       setDone(out.notified
@@ -114,15 +132,17 @@ export default function SupportAccessCard({ shopId }: { shopId: string }) {
 
   return wrap(
     <>
-      <p className="text-[11px] text-ink-muted">{tx('دیدنِ دادهٔ خصوصیِ دکان فقط با اجازهٔ موقت: پیش‌فرض ۶۰ دقیقه، حداکثر ۲۴ ساعت. هر استفاده در سابقهٔ دکان می‌ماند و صاحبِ دکان می‌بیند.',
-        'Private shop data only with temporary access: 60 minutes by default, 24 hours at most. Every use is logged and visible to the shop owner.', 'خصوصي معلومات یوازې په لنډمهاله اجازه: ۶۰ دقیقې، تر ۲۴ ساعتونو.')}</p>
+      <p className="text-xs text-ink-muted">{tx('صاحب دکان درخواست را در دیلی‌شاپ می‌پذیرد یا رد می‌کند. اجازه برای همان دکان، درخواست‌کننده و کار انتخابی است. استفاده از اجازه در سابقهٔ دکان ثبت می‌شود.',
+        'The shop owner approves or declines in Daily Shop. Each grant covers one shop, requester and action. Use of the grant is recorded in the shop history.',
+        'د هټۍ مالک په ډیلي شاپ کې غوښتنه مني یا ردوي. اجازه د همدې هټۍ، غوښتونکي او ټاکلي کار لپاره ده. د اجازې کارول د هټۍ په تاریخچه کې ثبتېږي.')}</p>
+      <button type="button" className="btn btn-sm my-2" disabled={load.busy} onClick={() => void load.reload()}>{tx('تازه‌کردن وضعیت', 'Refresh status', 'حالت تازه کړئ')}</button>
       {done && <Notice tone={done.tone}>{done.text}</Notice>}
       {grants.length === 0 ? <StateEmpty>{tx('اجازه‌ای نیست', 'No grants', 'اجازه نشته')}</StateEmpty> : (
         <Table head={[tx('دامنه', 'Scope', 'ساحه'), tx('رضایت', 'Consent', 'رضایت'), tx('وضعیت', 'Status', 'حالت'), tx('دلیل', 'Reason', 'دلیل'), tx('تا', 'Until', 'تر'), tx('استفاده', 'Uses', 'کارونه'), '']}>
           {grants.map((g) => (
             <Row key={g.id}>
-              <Cell>{scopeLabel(tx, g.scope)}</Cell>
-              <Cell>{g.consent === 'break_glass' ? tx('شکستنِ شیشه', 'Break-glass', 'بېړنی') : tx('رضایتِ دکان', 'Shop consent', 'د هټۍ رضایت')}{g.consent === 'break_glass' && g.notifiedAt ? ` · ${tx('خبر رفت', 'notified', 'خبر شو')}` : ''}</Cell>
+              <Cell>{scopeLabel(tx, g.scope)}{g.requestedBy && <small className="block text-ink-muted">{tx('درخواست‌کننده', 'Requested by', 'غوښتونکی')} · {g.requestedBy}</small>}</Cell>
+              <Cell>{g.consent === 'break_glass' ? tx('شکستنِ شیشه', 'Break-glass', 'بېړنی') : tx('درخواست از صاحب دکان', 'Owner request', 'له مالک غوښتنه')}{g.consent === 'break_glass' && g.notifiedAt ? ` · ${tx('خبر رفت', 'notified', 'خبر شو')}` : ''}</Cell>
               <Cell>{statusLabel(tx, g.status)}</Cell>
               <Cell>{g.reason || '—'}</Cell>
               <Cell>{fmtTime(g.expiresAt)}</Cell>
@@ -135,9 +155,12 @@ export default function SupportAccessCard({ shopId }: { shopId: string }) {
       {admin && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-access-new>
           <label>{tx('دامنه', 'Scope', 'ساحه')} <select className="input" value={scope} onChange={(e) => setScope(e.target.value)}>
-            {(d.policy?.scopes || ['read_private']).map((s) => <option key={s} value={s}>{scopeLabel(tx, s)}</option>)}
+            {(d.policy?.scopes || ['read_private']).filter((s) => ['read_private', 'restore'].includes(s)).map((s) => <option key={s} value={s}>{scopeLabel(tx, s)}</option>)}
           </select></label>
           <label>{tx('دقیقه', 'Minutes', 'دقیقې')} <input className="input w-20 font-mono" dir="ltr" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-invalid={!minutesOk} /></label>
+          <p className="basis-full text-ink-muted">{scope === 'read_private'
+            ? tx('برای بررسی دستگاه‌ها و مجوزهای کارکنان همین دکان. اگر سرور برای خواندن اجازه بخواهد، این بخش پس از پذیرش در همین صفحه باز می‌شود.', 'Inspect this shop’s staff permissions and devices. When the server requires consent to read them, this section opens here after approval.', 'د همدې هټۍ د کارکوونکو اجازې او وسایل وګورئ. که سرور اجازه غواړي، له منلو وروسته دا برخه دلته پرانیستل کېږي.')
+            : tx('برای بازگرداندن یک تغییر، مانند تعارض همگام‌سازی. پس از پذیرش، مورد را در بخش مربوط انتخاب و بازگرداندن را تأیید کنید.', 'Restore a change, such as a sync conflict. After approval, select the affected record and confirm the restore in its section.', 'د همغږۍ د شخړې په څېر بدلون بېرته راوړئ. له اجازې وروسته ریکارډ وټاکئ او بېرته راوستل تایید کړئ.')}</p>
           {!minutesOk && <span style={{ color: 'var(--status-warning)' }}>{tx('{a} تا {b} دقیقه', '{a} to {b} minutes', '{a} تر {b} دقیقې', { a: shown(min), b: shown(max) })}</span>}
           <button className="btn btn-sm btn-primary" disabled={!minutesOk} onClick={() => { setDone(null); setMode({ kind: 'request' }); }}>{tx('درخواست از صاحبِ دکان…', 'Ask the shop owner…', 'له مالک غوښتنه…')}</button>
           {d.owner && <button className="btn btn-sm btn-danger" disabled={!minutesOk} onClick={() => { setDone(null); setMode({ kind: 'break' }); }}>{tx('شکستنِ شیشه…', 'Break-glass…', 'بېړنی…')}</button>}
