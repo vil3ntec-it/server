@@ -47,6 +47,7 @@ const ownPages = () => [implFile('shell.html'), implFile('terminal.html')];
 const guardOpts = () => ({
   pages: ownPages,
   panelOrigin: () => state.url || null,
+  isServiceAdmin: (guest) => guest.session && guest.session === session.fromPartition('service-admin'),
   openExternal: (url) => shell.openExternal(url),
   log: (m) => pushLog(m, 'err'),
 });

@@ -520,6 +520,7 @@ function PlacementCard({ data, load }: { data: Overview; load: () => void }) {
   //  ⛔ پنجره بیرون از کارت: `.card.rise` با transform برای `position: fixed` ِ فرزند قاب می‌سازد و پنجره بریده می‌شد
   return (
     <>
+    <section id="app-placement" tabIndex={-1} aria-label={t('fpTitle')}>
     <Card title={t('fpTitle')} icon={<ArrowRightLeft className="h-4 w-4" />}>
       <p className="mb-3 text-xs leading-6 text-ink-soft">{t('fpIntro')}</p>
       <Table head={[t('fpColApp'), t('fpColWhere'), t('fpColState'), '']}>
@@ -552,6 +553,7 @@ function PlacementCard({ data, load }: { data: Overview; load: () => void }) {
         })}
       </Table>
     </Card>
+    </section>
     {moving && <MoveDialog app={moving} servers={servers} onClose={() => { setMoving(null); load(); }} />}
     </>
   );

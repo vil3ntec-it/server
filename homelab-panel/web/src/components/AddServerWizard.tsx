@@ -17,7 +17,7 @@ import { useApp } from '../app-context';
 import { Card, toast } from './ui';
 import { Notice } from '../control/ui';
 
-export type Choice = 'vps' | 'host' | 'home' | 'panel';
+export type Choice = 'vps' | 'host' | 'home' | 'panel' | 'center';
 type Center = { url: string; reach: 'internet' | 'lan' | 'local' };
 type Issued = { code: string; codeId: string; expiresAt: number; serverTime: number; at: number; centers: Center[] };
 type CodeState = { state: 'open' | 'used' | 'expired' | 'burned'; connected: boolean; node: { id: string; name: string; kind: string; online: boolean; beat: boolean } | null };
@@ -93,7 +93,7 @@ export default function AddServerWizard({ onClose, onConnected }: { onClose: () 
   }, []);
 
   //  کد فقط وقتی لازم است ساخته می‌شود (پس از انتخاب) — نه با باز شدنِ پنجره
-  useEffect(() => { if (choice && !issued && !busy && !error) void make(); }, [choice, issued, busy, error, make]);
+  useEffect(() => { if (choice && choice !== 'center' && !issued && !busy && !error) void make(); }, [choice, issued, busy, error, make]);
   //  نبضِ آگاهانه: ثانیه‌شمارِ کد — هیچ درخواستی نمی‌زند
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -118,12 +118,13 @@ export default function AddServerWizard({ onClose, onConnected }: { onClose: () 
   }, [issued, connected, onConnected]);
 
   //  زمان با ساعتِ سرور (‎serverTime‎) — ساعتِ جلو/عقبِ مرورگر شمارش را خراب نمی‌کند
-  const left = issued ? Math.max(0, Math.round((issued.expiresAt - issued.serverTime - (now - issued.at)) / 1000)) : 0;
+  const elapsed = issued ? Math.max(0, now - issued.at) : 0;
+  const left = issued ? Math.max(0, Math.ceil((issued.expiresAt - issued.serverTime - elapsed) / 1000)) : 0;
   const expired = Boolean(issued) && (left === 0 || status?.state === 'expired' || status?.state === 'burned') && !connected && status?.state !== 'used';
   const centers = issued?.centers || [];
   const internet = centers.find((c) => c.reach === 'internet') || null;
   const lan = centers.find((c) => c.reach === 'lan') || null;
-  const center = choice === 'home' || choice === 'panel' ? (internet || lan || centers[0] || null) : internet;
+  const center = choice === 'home' || choice === 'panel' ? (internet || lan) : internet;
 
   const codeBox = issued && (
     <div className="flex flex-col gap-2 rounded-xl border border-line p-3" data-testid="wizard-code">
@@ -164,7 +165,16 @@ export default function AddServerWizard({ onClose, onConnected }: { onClose: () 
   );
 
   let body: ReactNode = null;
-  if (!choice) {
+  if (connected) {
+    body = <div className="flex flex-col items-start gap-3">
+      {live}
+      <p className="text-sm leading-7">{t(choice === 'host' ? 'awHostNext' : 'awPlacementNext')}</p>
+      <button type="button" className="btn btn-primary" onClick={() => {
+        onClose();
+        requestAnimationFrame(() => document.getElementById('app-placement')?.focus());
+      }}>{t('fpTitle')}</button>
+    </div>;
+  } else if (!choice) {
     const opts: { id: Choice; icon: ReactNode; title: string; sub: string }[] = [
       { id: 'vps', icon: <Server className="h-6 w-6" />, title: t('awVps'), sub: t('awVpsSub') },
       { id: 'host', icon: <Globe className="h-6 w-6" />, title: t('awHost'), sub: t('awHostSub') },
@@ -188,8 +198,18 @@ export default function AddServerWizard({ onClose, onConnected }: { onClose: () 
           <MonitorCog className="me-1 inline h-3.5 w-3.5" />{t('awPanelLink')}
         </button>
         <p className="text-xs text-ink-muted">{t('awCpanelNotNode')}</p>
+        <button type="button" className="self-start text-sm underline underline-offset-4" onClick={() => setChoice('center')}>{t('awCenterInstall')}</button>
       </div>
     );
+  } else if (choice === 'center') {
+    const cmd = `curl -fsSL ${INSTALL_URL} | sudo VILL3N_DEPLOY=vps bash`;
+    body = <div className="flex flex-col items-start gap-3">
+      <p className="font-semibold">{t('awCenterInstall')}</p>
+      <p className="text-sm leading-7">{t('awCenterExplanation')}</p>
+      <pre dir="ltr" className="max-w-full whitespace-pre-wrap break-all rounded-xl bg-surface-sunken px-3 py-2.5 text-sm">{cmd}</pre>
+      <BigCopy value={cmd} label={t('awCopyCommand')} />
+      <Link className="underline" to="/settings">{t('awCenterMove')}</Link>
+    </div>;
   } else if (error) {
     body = (
       <div className="flex flex-col items-start gap-2">
@@ -199,6 +219,10 @@ export default function AddServerWizard({ onClose, onConnected }: { onClose: () 
     );
   } else if (!issued) {
     body = <p className="flex items-center gap-2 text-sm text-ink-muted"><Loader2 className="h-4 w-4 animate-spin" /> {t('awMaking')}</p>;
+  } else if (!center) {
+    body = noInternet;
+  } else if (expired) {
+    body = <div className="flex flex-col gap-3">{live}{codeBox}</div>;
   } else if (choice === 'vps' || choice === 'home') {
     const cmd = center ? installCommand(choice, center.url, issued.code) : '';
     body = (

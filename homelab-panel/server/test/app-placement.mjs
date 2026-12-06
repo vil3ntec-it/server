@@ -29,6 +29,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { generateKeys, signEnvelope, readEnvelope, verifyEnvelope, ephemeralKey, unwrapSecret } from '../src/fleet/crypto.js';
 import { planRoute } from '../src/fleet/route-plan.js';
 import { inspectBundle } from '../scripts/move-server.mjs';
+import { installFakeCloudflared } from './install-fake-cloudflared.mjs';
 
 const BASE_PORT = Number(process.env.TEST_PORT || 5355);
 let passed = 0;
@@ -225,9 +226,7 @@ try {
 
   //  N2: تونلِ نام‌دار با cloudflared ِ ساختگی (همان راهِ test/domains-tunnel.mjs) — پنل بسته، فایل‌ها، دوباره بالا
   await N2.stop();
-  fs.mkdirSync(path.join(DATA_2, 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(DATA_2, 'bin', 'cloudflared'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(SERVER_DIR, 'test', 'fake-cloudflared.mjs')}" "$@"\n`);
-  fs.chmodSync(path.join(DATA_2, 'bin', 'cloudflared'), 0o755);
+  installFakeCloudflared(DATA_2);
   const CF2 = path.join(DATA_2, 'cloudflared');
   fs.mkdirSync(CF2, { recursive: true });
   fs.writeFileSync(path.join(CF2, 'cert.pem'), 'fake-origin-cert');
@@ -463,7 +462,7 @@ http.createServer((q, s) => {
     return r.json?.move && !r.json.move.active ? r.json.move : null;
   }, 90000, 150);
   check('کار تمام شد: freeze ⇒ export ⇒ import ⇒ start ⇒ route ⇒ retire', done?.state === 'done'
-    && ['freeze', 'export', 'import', 'start', 'route', 'retire'].every((op) => done.steps.some((s) => s.op === op && s.state === 'done')), JSON.stringify(done).slice(0, 900));
+    && ['freeze', 'export', 'import', 'start', 'route', 'retire'].every((op) => done.steps.some((s) => s.op === op && s.state === 'done')), done?.error || JSON.stringify(done).slice(0, 900));
   check('وضعیتِ کار در صفحه دیده می‌شد (گام‌ها پیش از پایان)', seenSteps.size >= 2, [...seenSteps].join(','));
   const ov = await C.call('GET', '/api/fleet', undefined, owner);
   const pAfter = ov.json?.placement?.find((a) => a.id === appId);

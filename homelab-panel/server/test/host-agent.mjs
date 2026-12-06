@@ -10,7 +10,7 @@
 //    ⛔ جدا کردن ⇒ تپشِ بعدی ‎node_revoked‎ ِ امضاشده ⇒ نماینده می‌ایستد
 //    ⛔ جابه‌جایی به هاست: فقط سرورِ حساب، و فقط اگر نماینده دریافتِ بسته را بگوید (امروز نه ⇒ ‎host_manual_import‎)
 // ---------------------------------------------------------------------------
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import net from 'node:net';
@@ -158,8 +158,24 @@ try {
   const fleet = await call('GET', '/api/fleet', undefined, owner);
   const hostNode = fleet.json?.nodes?.find((n) => n.id === j1.link.nodeId);
   check('در فهرست: گونهٔ host، نماینده، سرورِ حسابِ روشن', hostNode?.kind === 'host' && hostNode?.agent === 'host' && hostNode?.apps?.some((a) => a.id === 'account-server' && a.running), JSON.stringify(hostNode));
-  const keyStat = fs.statSync(path.join(DIR1, 'node.key'));
-  check('کلیدِ خصوصی ۶۰۰ و پیوند در پوشهٔ نماینده', (keyStat.mode & 0o777) === 0o600 && JSON.parse(fs.readFileSync(path.join(DIR1, 'link.json'), 'utf8')).status === 'active', (keyStat.mode & 0o777).toString(8));
+  const keyFile = path.join(DIR1, 'node.key');
+  const secretFileIsPrivate = () => {
+    if (process.platform !== 'win32') return (fs.statSync(keyFile).mode & 0o777) === 0o600;
+    const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+      $ErrorActionPreference='Stop'
+      $acl=[IO.File]::GetAccessControl($env:KEY_UNDER_TEST)
+      $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+      $me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+      $acl.AreAccessRulesProtected -and $rules.Count -eq 1 -and $rules[0].IdentityReference.Value -eq $me -and
+        $rules[0].AccessControlType -eq 'Allow' -and $rules[0].FileSystemRights -eq 'FullControl'
+    `], { encoding: 'utf8', windowsHide: true, env: { ...process.env, KEY_UNDER_TEST: keyFile } });
+    return result.trim() === 'True';
+  };
+  check('کلید فقط برای حساب اجراکننده قابل خواندن است و پیوند فعال ثبت شد', secretFileIsPrivate() && JSON.parse(fs.readFileSync(path.join(DIR1, 'link.json'), 'utf8')).status === 'active');
+  if (process.platform === 'win32') execFileSync('icacls.exe', [keyFile, '/inheritance:e'], { windowsHide: true });
+  else fs.chmodSync(keyFile, 0o644);
+  const oldIdentity = await agentMod.join({ agentDir: AGENT_DIR, dir: DIR1 });
+  check('کلیدِ موجودِ نسخه قبلی بدون ثبت دوباره محافظت شد', oldIdentity.already && oldIdentity.link.nodeId === j1.link.nodeId && secretFileIsPrivate());
 
   console.log('\n── کدِ دوباره‌مصرف و کهنه ──');
   const reuse = await agentMod.join({ agentDir: AGENT_DIR, dir: path.join(tmp, 'a-reuse'), code: c1.json.code });

@@ -16,6 +16,7 @@
     </span>
     <span class="server-state"><span class="dot" id="dot"></span><span class="status" id="statusText">در حال آماده‌سازی…</span></span>
     <span class="spacer"></span>
+    <button class="btn" id="closeServiceAdmin" hidden>بازگشت به مرکز فرمان</button>
     <button class="btn" id="btnTerminal" title="نمایش یا بستن ترمینال">ترمینال</button>
     <button class="btn tools-toggle" popovertarget="serverTools">ابزارهای سرور <span aria-hidden="true">⌄</span></button>
     <section id="serverTools" popover class="server-tools" aria-label="ابزارهای سرور">
@@ -70,6 +71,7 @@
         <p class="hint small" id="placeholderHint"></p>
       </div>
       <webview id="view" allowpopups hidden></webview>
+      <div id="serviceAdminHost" hidden></div>
     </div>
 
     <!-- ───────────────── ترمینال ───────────────── -->
