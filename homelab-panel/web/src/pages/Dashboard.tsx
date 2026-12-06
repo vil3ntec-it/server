@@ -23,7 +23,8 @@
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Clock, CreditCard, Fuel, Hash, MessagesSquare, Store, Wallet } from 'lucide-react';
+import { Activity, Archive, Clock, Fuel, Hash, MessagesSquare, Store, Wallet } from 'lucide-react';
+import { moduleMenu } from '../modules/registry';
 import { api } from '../api';
 import { useLive } from '../useLive';
 import { Badge, Card, Empty, Skeleton } from '../components/ui';
@@ -101,18 +102,21 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4">
-      <PageHead
-        title="داشبورد"
-        sub="فروش و اشتراک‌های هر برنامه، از سرورِ حساب — حالِ خودِ سرور در «مانیتورینگ» است"
-        actions={(
-          <>
-            {/* ⛔ بخشِ جدای «اشتراک‌ها» نیست (۱۴۰۵/۰۸/۰۹) — هر برنامه در بخشِ خودش */}
-            <Link to={subsPath('pump')} className="btn btn-sm btn-primary"><CreditCard className="h-4 w-4" /> اشتراکِ پمپ</Link>
-            <Link to={subsPath('shop')} className="btn btn-sm btn-primary"><CreditCard className="h-4 w-4" /> اشتراکِ فروشگاه</Link>
-            <Link to="/monitoring" className="btn btn-sm"><Activity className="h-4 w-4" /> مانیتورینگِ سرور</Link>
-          </>
-        )}
-      />
+      <PageHead title="مرکز فرمان" />
+      <nav aria-label="دسترسی سریع" className="grid gap-2 sm:grid-cols-3">
+        {[
+          ...moduleMenu('daily').filter((item) => item.key === 'navShops').map((item) => ({
+            to: item.to, icon: item.icon, title: 'مدیریت دکان‌ها', detail: 'حساب‌ها، اشتراک‌ها و فروش',
+          })),
+          { to: '/monitoring', icon: Activity, title: 'وضعیت سرور', detail: 'اتصال، عملکرد و خطاها' },
+          { to: '/control/storage?tab=backups', icon: Archive, title: 'پشتیبان‌ها', detail: 'نسخه‌های ذخیره‌شدهٔ پروژه‌ها' },
+        ].map(({ to, icon: Icon, title, detail }) => (
+          <Link key={to} to={to} className="card flex items-center gap-3 p-4 hover:border-accent focus-visible:outline-accent">
+            <Icon className="h-5 w-5 shrink-0 text-accent" />
+            <span><strong className="block text-sm">{title}</strong><span className="text-xs leading-6 text-ink-soft">{detail}</span></span>
+          </Link>
+        ))}
+      </nav>
 
       {summary.error && <CloudProblem code={summary.code} message={summary.error} onRetry={summary.reload} />}
 

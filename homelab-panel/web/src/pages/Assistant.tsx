@@ -58,8 +58,9 @@ export default function Assistant() {
     if (!socket) return;
     const refresh = () => loadStatus();
     socket.on('agent:install', refresh);
-    socket.on('agent:notice', (n: { title: string }) => { toast(n.title, 'bad'); refresh(); });
-    return () => { socket.off('agent:install', refresh); socket.off('agent:notice', refresh); };
+    const onNotice = (n: { title: string }) => { toast(n.title, 'bad'); refresh(); };
+    socket.on('agent:notice', onNotice);
+    return () => { socket.off('agent:install', refresh); socket.off('agent:notice', onNotice); };
   }, [socket, loadStatus]);
 
   const isAdmin = role === 'admin';

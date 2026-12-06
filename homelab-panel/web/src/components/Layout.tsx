@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loading } from './ui';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { PageBoundary } from './PageBoundary';
 import {
@@ -90,11 +91,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       // صفحه‌ای که بعد از ورود روی آن می‌نشینید — پس اولین چیزِ منو
       { to: '/', key: 'dashboard', icon: LayoutDashboard, end: true },
-      { to: '/assistant', key: 'agTitle', icon: Bot, server: 'agent' },
-      { to: '/control', key: 'ccCommand', icon: CommandIcon, end: true, feature: 'commandCenter' },
-      { to: '/sites', key: 'websites', icon: Server, server: 'sites' },
-      { to: '/my-servers', key: 'fsTitle', icon: Boxes, owner: true },
-      { to: '/site-server', key: 'siteServer', icon: Globe },
       { to: '/stations', key: 'stations', icon: Fuel },
       /*
        *  ⚠️ «پمپ‌بنزین‌ها» در منو بود و هیچ دری به نامِ فروشگاه نبود، و صاحبِ
@@ -118,6 +114,7 @@ const NAV_GROUPS: NavGroup[] = [
        */
       //  🏪 «فروشگاه» (‎/shop‎) — از ۱.۵۱.۰ ماژولِ جداشدنی؛ آیتمش از شناسنامهٔ خودش (‎modules/shop/index.ts‎)، همین‌جا
       ...moduleMenu('daily'),
+      { to: '/support', key: 'acSupport', icon: MessagesSquare },
       { to: '/codes', key: 'codesTitle', icon: Hash },
     ],
   },
@@ -129,6 +126,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'money',
     key: 'navMoney',
+    collapsed: true,
     items: [
       /*
        *  ⛔ **«اشتراک‌ها» دیگر درِ منو ندارد** (دستورِ صاحب محصول ۱۴۰۵/۰۸/۰۹:
@@ -139,9 +137,6 @@ const NAV_GROUPS: NavGroup[] = [
        */
       { to: '/sales', key: 'acSales', icon: Wallet },
       { to: '/notices', key: 'acNotices', icon: Megaphone },
-      { to: '/support', key: 'acSupport', icon: MessagesSquare },
-      { to: '/sync', key: 'acSync', icon: RefreshCw },
-      { to: '/logins', key: 'logins', icon: LogIn },
     ],
   },
   /*
@@ -157,9 +152,10 @@ const NAV_GROUPS: NavGroup[] = [
     collapsed: true,
     items: [
       { to: '/control/servers', key: 'ccServers', icon: Server },
+      { to: '/my-servers', key: 'fsTitle', icon: Boxes, owner: true },
+      { to: '/control', key: 'ccCommand', icon: CommandIcon, end: true, feature: 'commandCenter' },
       { to: '/databases', key: 'databases', icon: Database, server: 'databases' },
       { to: '/control/storage', key: 'ccStorage', icon: Archive },
-      { to: '/control/vault', key: 'ccVault', icon: KeyRound, needs: 'admin' },
     ],
   },
   {
@@ -168,6 +164,8 @@ const NAV_GROUPS: NavGroup[] = [
     collapsed: true,
     items: [
       { to: '/domains', key: 'domainsTunnel', icon: Globe },
+      { to: '/site-server', key: 'siteServer', icon: Globe },
+      { to: '/sites', key: 'websites', icon: Server, server: 'sites' },
       { to: '/network', key: 'network', icon: Network },
     ],
   },
@@ -178,9 +176,22 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/monitoring', key: 'monitoring', icon: Activity },
       { to: '/automation', key: 'automation', icon: Workflow },
+      { to: '/assistant', key: 'agTitle', icon: Bot, server: 'agent' },
       //  دروازهٔ پیام به مالک (۱.۵۳.۰): چه رفت، چه نرفت و چرا؛ تنظیمِ سقف، مهلت، خلاصه و ساعتِ آرام
       { to: '/alerts', key: 'ownerAlerts', icon: BellRing, needs: 'admin' },
       { to: '/logs', key: 'logs', icon: ScrollText },
+      { to: '/sync', key: 'acSync', icon: RefreshCw },
+    ],
+  },
+  {
+    id: 'access',
+    key: 'security',
+    collapsed: true,
+    items: [
+      { to: '/account', key: 'myAccount', icon: ShieldCheck },
+      { to: '/control/panel-users', key: 'ccPanelUsers', icon: UserCog, needs: 'admin', feature: 'panelUsers' },
+      { to: '/logins', key: 'logins', icon: LogIn },
+      { to: '/control/vault', key: 'ccVault', icon: KeyRound, needs: 'admin' },
     ],
   },
   {
@@ -198,8 +209,6 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/account-server', key: 'acServer', icon: ServerCog, needs: 'admin' },
       { to: '/control/updates', key: 'ccUpdates', icon: Download },
       //  «حسابِ من» برای هر واردشده (۶-۲) — همان گروهِ بسته، پس بلندیِ منو عوض نمی‌شود
-      { to: '/account', key: 'myAccount', icon: ShieldCheck },
-      { to: '/control/panel-users', key: 'ccPanelUsers', icon: UserCog, needs: 'admin', feature: 'panelUsers' },
       { to: '/files', key: 'files', icon: FolderTree, feature: 'files', server: 'files' },
       { to: '/terminal', key: 'terminal', icon: TerminalSquare, needs: 'admin', server: 'terminal' },
       { to: '/settings', key: 'settings', icon: SettingsIcon, feature: 'settings' },
@@ -324,7 +333,7 @@ export default function Layout() {
             <ModIcon className="nav-icon" />
             <span className={compact ? 'sr-only' : 'truncate'}>{t(active.subnav.key)}</span>
           </p>
-          <Sub rail={compact} tip={tipFor} />
+          <Suspense fallback={<Loading />}><Sub rail={compact} tip={tipFor} /></Suspense>
         </div>
       );
     }
@@ -431,7 +440,9 @@ export default function Layout() {
           </button>
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{serverName || t('appName')}</p>
+            <p className="truncate text-sm font-semibold">
+              {active?.subnav ? t(active.subnav.key) : paletteItems.find((item) => item.to === location.pathname)?.label || serverName || t('appName')}
+            </p>
           </div>
 
           <span
@@ -508,7 +519,7 @@ export default function Layout() {
           {/* ⛔ یک صفحهٔ خراب کلِ برنامه را نمی‌بندد (۱۴۰۵/۰۷/۱۰) — و
               `key`ِ مسیر یعنی با رفتن به صفحهٔ دیگر، از نو ساخته می‌شود. */}
           <PageBoundary key={location.pathname}>
-            <Outlet />
+            <Suspense fallback={<Loading />}><Outlet /></Suspense>
           </PageBoundary>
         </main>
       </div>

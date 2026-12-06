@@ -285,10 +285,10 @@ export function CloudProblem({ code, message, onRetry }: { code: string; message
 /** قابِ استانداردِ هر صفحه: عنوان، توضیح، و نوارِ ابزار. */
 export function PageHead({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
   return (
-    <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-3 pb-2">
       <div className="min-w-0">
-        <h1 className="text-lg font-semibold text-ink">{title}</h1>
-        {sub && <p className="mt-0.5 text-xs text-ink-muted">{sub}</p>}
+        <h1 className="text-xl font-semibold leading-8 text-ink">{title}</h1>
+        {sub && <p className="mt-1 max-w-prose text-sm leading-6 text-ink-soft">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

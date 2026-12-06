@@ -46,6 +46,7 @@ const assetFile = (name) => path.join(ctx.assetsDir, name);
 const ownPages = () => [implFile('shell.html'), implFile('terminal.html')];
 const guardOpts = () => ({
   pages: ownPages,
+  panelOrigin: () => state.url || null,
   openExternal: (url) => shell.openExternal(url),
   log: (m) => pushLog(m, 'err'),
 });

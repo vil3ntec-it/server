@@ -4,7 +4,7 @@
 import { Server } from 'socket.io';
 import { verifyToken } from './auth.js';
 import { processEvents } from './sites/process.js';
-import { getHistory, setViewers } from './metrics/index.js';
+import { getHistory, getLatest, setViewers } from './metrics/index.js';
 import { listSites } from './sites/registry.js';
 import { getSiteSync } from './state.js';
 import { userRole, liveSessionUser, freshUntil } from './auth.js';
@@ -40,7 +40,23 @@ export function attachRealtime(httpServer) {
   io.on('connection', (socket) => {
     socket.data.active = true;
     countViewers(io);
-    socket.emit('history', getHistory());
+    if (socket.handshake.auth?.panelFeeds === 1) {
+      socket.on('panel:feed', (feed, enabled) => {
+        if ((feed !== 'metrics' && feed !== 'sites') || typeof enabled !== 'boolean') return;
+        const room = 'panel:' + feed;
+        if (socket.rooms.has(room) === enabled) return;
+        if (!enabled) { socket.leave(room); return; }
+        socket.join(room);
+        if (feed === 'metrics') {
+          const latest = getLatest();
+          if (latest) socket.emit('metrics', latest);
+          socket.emit('history', getHistory());
+        }
+      });
+    } else {
+      socket.join(['panel:metrics', 'panel:sites']);
+      socket.emit('history', getHistory());
+    }
 
     // مرورگر وقتی تب را پنهان می‌کند خبر می‌دهد تا سرور بی‌جهت کار نکند
     socket.on('viewer', (active) => {
@@ -178,7 +194,8 @@ export function attachRealtime(httpServer) {
 // در هر چرخهٔ جمع‌آوری معیارها فراخوانی می‌شود
 export async function broadcastMetrics(io, snapshot) {
   if (!io) return;
-  io.emit('metrics', snapshot);
+  io.to('panel:metrics').emit('metrics', snapshot);
+  if (!io.of('/').adapter.rooms.has('panel:sites')) return;
 
   // خلاصهٔ سایت‌ها گران‌تر است (تست پورت هر سایت)، پس خیلی کم‌تر فرستاده می‌شود
   broadcastMetrics.lastSites = broadcastMetrics.lastSites || 0;
@@ -187,7 +204,7 @@ export async function broadcastMetrics(io, snapshot) {
     try {
       const sites = await listSites({ withSize: false });
       const sync = getSiteSync();
-      io.emit('sites', {
+      io.to('panel:sites').emit('sites', {
         sites,
         siteSync: sync ? sync.snapshot() : null,
       });

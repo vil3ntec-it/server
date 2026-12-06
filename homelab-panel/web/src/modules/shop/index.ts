@@ -5,9 +5,11 @@
 //  ‎?tab=‎) را پوسته از سرور می‌گیرد — ‎console/registry.ts‎ و ‎server/src/modules/shop/console/modules.js‎.
 // ---------------------------------------------------------------------------
 import { Store } from 'lucide-react';
-import ConsoleShell from './console/Shell';
-import ShopSubNav from './console/SubNav';
+import { lazy } from 'react';
 import { SHOP_HOME, type PanelModule } from './host';
+
+const ConsoleShell = lazy(() => import('./console/Shell'));
+const ShopSubNav = lazy(() => import('./console/SubNav'));
 
 const shop: PanelModule = {
   id: 'shop',

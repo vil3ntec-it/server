@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './app-context';
 import { featureOn } from './features';
@@ -22,22 +23,29 @@ import StoragePage from './pages/control/StoragePage';
 import Vault from './pages/control/Vault';
 import Updates from './pages/control/Updates';
 import PanelUsers from './pages/control/PanelUsers';
-import Assistant from './pages/Assistant';
-import { AccountServerHub, DomainsHub, LoginsHub, LogsHub, MonitoringHub, NetworkHub } from './pages/hubs';
 import SubscriptionsMoved from './pages/account/SubscriptionsMoved';
 import { PANEL_MODULES } from './modules/registry';
 import DatabasesPage from './pages/Databases';
 import TerminalPage from './pages/Terminal';
 import AutomationPage from './pages/Automation';
 import OwnerAlertsPage from './pages/OwnerAlerts';
-import StationsPage from './pages/Stations';
-import StationProfile from './pages/StationProfile';
 
 // ── مشتری‌ها، پول و پیام — همه از سرورِ حساب (routes/account-admin.js) ────
 import SalesPage from './pages/account/Sales';
 import NoticesPage from './pages/account/Notices';
-import SupportPage from './pages/account/Support';
 import SyncStatusPage from './pages/account/SyncStatus';
+
+const Assistant = lazy(() => import('./pages/Assistant'));
+const StationsPage = lazy(() => import('./pages/Stations'));
+const StationProfile = lazy(() => import('./pages/StationProfile'));
+const SupportPage = lazy(() => import('./pages/account/Support'));
+const loadHubs = () => import('./pages/hubs');
+const AccountServerHub = lazy(() => loadHubs().then((m) => ({ default: m.AccountServerHub })));
+const DomainsHub = lazy(() => loadHubs().then((m) => ({ default: m.DomainsHub })));
+const LoginsHub = lazy(() => loadHubs().then((m) => ({ default: m.LoginsHub })));
+const LogsHub = lazy(() => loadHubs().then((m) => ({ default: m.LogsHub })));
+const MonitoringHub = lazy(() => loadHubs().then((m) => ({ default: m.MonitoringHub })));
+const NetworkHub = lazy(() => loadHubs().then((m) => ({ default: m.NetworkHub })));
 
 function Shell() {
   //  serverOn: قابلیتی که روی این میزبان نیست (VPS/داکر — نمایهٔ استقرارِ سرور)

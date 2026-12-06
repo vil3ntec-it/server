@@ -62,7 +62,6 @@ export default function ShopSubNav({ rail, tip }: PanelSubNavProps) {
       </div>
     </section>
   ) : null;
-  const firstGroup = groups.find((g) => nav.some((m) => m.group === g.id))?.id;
 
   if (load.error) {
     return (
@@ -101,7 +100,7 @@ export default function ShopSubNav({ rail, tip }: PanelSubNavProps) {
                 })}
               </div>
             </section>
-            {g.id === firstGroup && shortcuts}
+            {g.id === 'control' && shortcuts}
           </Fragment>
         );
       })}
