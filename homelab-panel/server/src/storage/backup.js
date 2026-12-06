@@ -79,15 +79,18 @@ export function tableCounts(handle = db) {
 export async function archiveEncrypted(folder) {
   const queue = offsiteQueueDir();
   await fsp.mkdir(queue, { recursive: true });
-  const zip = path.join(queue, `${path.basename(folder)}.zip`);
+  const staging = await fsp.mkdtemp(path.join(queue, '.sealing-'));
+  const zip = path.join(staging, `${path.basename(folder)}.zip`);
   try {
     const entries = await walk(folder);
     await createZip(zip, entries);
     const sealed = await encryptFile(zip);
     const size = (await fsp.stat(sealed)).size;
-    return { ok: true, path: sealed, bytes: size, method: encryptionInfo().method };
+    const published = path.join(queue, path.basename(sealed));
+    await fsp.rename(sealed, published);
+    return { ok: true, path: published, bytes: size, method: encryptionInfo().method };
   } finally {
-    await fsp.rm(zip, { force: true });
+    await fsp.rm(staging, { recursive: true, force: true });
   }
 }
 

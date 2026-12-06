@@ -198,7 +198,29 @@ export function offsiteTarget() {
 /**
  * صف را می‌فرستد. هر فایل جدا: رفت ⇒ از صف پاک، نرفت ⇒ می‌ماند و بارِ بعد.
  */
-export async function offsitePush() {
+let delivery = null;
+export function offsitePush() {
+  if (!delivery) delivery = deliverQueue().finally(() => { delivery = null; });
+  return delivery;
+}
+
+/** A returning home receiver can collect the existing queue between scheduled backups. */
+export function startOffsiteRetry(intervalMs = 5 * 60_000) {
+  if (offsiteTarget().kind !== 'rclone') return null;
+  const retry = async () => {
+    try {
+      if (!delivery && (await queueFiles()).length) await offsitePush();
+    } catch (err) {
+      logEvent('warn', 'backup', `Offsite retry: ${err.message}`);
+    }
+  };
+  const timer = setInterval(retry, intervalMs);
+  timer.unref();
+  void retry();
+  return timer;
+}
+
+async function deliverQueue() {
   const target = offsiteTarget();
   const queue = await queueFiles();
   const result = { at: Date.now(), target: target.kind, sent: [], failed: [], pending: queue.length };
