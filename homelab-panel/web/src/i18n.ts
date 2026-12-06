@@ -883,6 +883,7 @@ const fa = {
   ccLatestVersion: 'آخرین نسخه',
   ccCheckUpdate: 'بررسی به‌روزرسانی',
   ccInstallUpdate: 'دانلود و نصب',
+  ccInstallNeedsOwner: 'برای نصب به‌روزرسانی، با حساب مالک مرکز فرمان وارد شوید.',
   addressApi: 'آدرس API',
   addressInternet: 'از اینترنت',
   addressNotRouted: 'هنوز وصل نیست',
@@ -2436,6 +2437,7 @@ const en: Dict = {
   ccLatestVersion: 'Latest version',
   ccCheckUpdate: 'Check for updates',
   ccInstallUpdate: 'Download & install',
+  ccInstallNeedsOwner: 'Sign in as the Control Center owner to install this update.',
   addressApi: 'API address',
   addressInternet: 'From the internet',
   addressNotRouted: 'Not reachable yet',
@@ -3110,6 +3112,7 @@ const en: Dict = {
 
 const ar: Dict = {
   ...en,
+  ccInstallNeedsOwner: 'لتثبيت التحديث، سجّل الدخول بحساب مالك مركز التحكم.',
   totpTitle: 'تسجيل الدخول بعاملين (تطبيق Authenticator)',
   totpEnable: 'تفعيل',
   totpDisable: 'إيقاف',
@@ -3378,6 +3381,7 @@ const ar: Dict = {
 
 const ps: Dict = {
   ...en,
+  ccInstallNeedsOwner: 'د دې اوسمهال د نصبولو لپاره د کنټرول مرکز د مالک په حساب ننوځئ.',
   navMainMenu: 'اصلي مینو',
   navCollapse: 'مینو ټولول',
   navExpand: 'مینو پراخول',

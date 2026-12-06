@@ -18,6 +18,14 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+
+  static fromResponse(status: number, body: { error?: unknown; detail?: unknown; message?: unknown } | null) {
+    const detail = body?.detail;
+    const nested = detail && typeof detail === 'object' && 'message' in detail ? detail.message : undefined;
+    const message = [detail, nested, body?.message].find((value): value is string => typeof value === 'string' && !!value.trim());
+    const code = typeof body?.error === 'string' && body.error.trim() ? body.error : 'request_failed';
+    return new ApiError(status, code, message);
+  }
 }
 
 type Options = {
@@ -101,7 +109,7 @@ export async function api<T = any>(url: string, options: Options = {}, retried =
 
   if (!res.ok) {
     // detail توضیحِ خواندنیِ سرور است؛ بدون آن کاربر فقط یک کد می‌بیند
-    throw new ApiError(res.status, json?.error || 'request_failed', json?.detail || json?.message);
+    throw ApiError.fromResponse(res.status, json);
   }
   return json as T;
 }
@@ -136,7 +144,7 @@ export async function fetchBlobUrl(url: string, signal?: AbortSignal): Promise<s
   if (!res.ok) {
     //  کدِ خودِ خطا (مثلاً ‎evidence_not_image‎، ‎media_gone‎) — نه فقط «نشد»
     const json = await res.json().catch(() => null);
-    throw new ApiError(res.status, typeof json?.error === 'string' ? json.error : 'request_failed', typeof json?.message === 'string' ? json.message : undefined);
+    throw ApiError.fromResponse(res.status, json);
   }
   return URL.createObjectURL(await res.blob());
 }
@@ -166,7 +174,7 @@ export async function streamApi(
     const text = await res.text().catch(() => '');
     let json: any = null;
     try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-    throw new ApiError(res.status, json?.error || 'request_failed', json?.message || json?.detail);
+    throw ApiError.fromResponse(res.status, json);
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
