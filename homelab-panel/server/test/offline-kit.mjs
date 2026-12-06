@@ -31,7 +31,14 @@ test('Windows transfer kit restores with its bundled runtime', { skip: process.p
     assert.equal(r.status, 0, r.stdout + r.stderr);
   };
   const scripts = path.resolve(import.meta.dirname, '../scripts');
-  run(process.execPath, [path.join(scripts, 'offline-kit.mjs'), 'create', runtime], tmp);
+  // Invoke the kit from a different installed copy than the one selected for transfer.
+  file('other install/Control Center.exe', 'other installation');
+  const installedScripts = path.join(tmp, 'other install/resources/server/scripts');
+  fs.mkdirSync(installedScripts, { recursive: true });
+  for (const name of ['offline-kit.mjs', 'move-server.mjs', 'offline-host.mjs']) {
+    fs.copyFileSync(path.join(scripts, name), path.join(installedScripts, name));
+  }
+  run(process.execPath, [path.join(installedScripts, 'offline-kit.mjs'), 'create', runtime], tmp);
   const kit = path.join(tmp, fs.readdirSync(tmp).find(n => n.startsWith('ControlCenter-Transfer-')));
   const dest = path.join(tmp, 'new host');
   fs.renameSync(data, data + '-old');

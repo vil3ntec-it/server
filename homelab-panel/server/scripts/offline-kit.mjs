@@ -17,8 +17,8 @@ async function question(message) {
 async function make() {
   const home = path.join(process.env.APPDATA, 'Control Center');
   const installed = path.resolve(here, '../../..');
-  const program = fs.existsSync(path.join(installed, 'Control Center.exe')) ? installed :
-    (process.argv[3] || await question('پوشهٔ نصب مرکز فرمان کجاست؟'));
+  const program = process.argv[3] || (fs.existsSync(path.join(installed, 'Control Center.exe'))
+    ? installed : await question('پوشهٔ نصب مرکز فرمان کجاست؟'));
   let data;
   if (program) {
     let dir = path.resolve(program);
