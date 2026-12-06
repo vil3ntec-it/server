@@ -56,6 +56,7 @@ const fake = http.createServer((req, res) => {
     const p = u.pathname;
     const j = (code, obj) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); };
     if (p === '/api/health') return j(200, { ok: true, server: 'online', version: '2.14.4' });
+    if (p === '/api/admin/business-catalog' && req.method === 'GET') return j(200, { types: [] });
     if (p === '/api/admin/login') return j(200, { token: 'tok-1', expiresAt: NOW + 12 * 3600e3 });
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (req.method !== 'GET') {
