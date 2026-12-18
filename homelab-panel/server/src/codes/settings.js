@@ -92,7 +92,7 @@ function fromEnv() {
     perIpHour: clamp(num(process.env.CODES_MAX_PER_IP_HOUR ?? process.env.OTP_MAX_PER_HOUR_IP, 40), 0, 100000),
 
     /*
-     *  «کدش را نگرفت» — پس از این چند ثانیه، کدِ تازه خودکار ساخته و فرستاده
+     *  «کدش را نگرفت» — پس از این چند ثانیه، همان کد تا پیش از انقضا دوباره فرستاده
      *  می‌شود. صفر یعنی خاموش.
      */
     autoResendSeconds: clamp(num(process.env.CODES_AUTO_RESEND_SECONDS, 60), 0, 3600),

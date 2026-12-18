@@ -21,7 +21,7 @@ import { db, logEvent } from '../db.js';
 import { jwtSecret } from '../auth.js';
 import { otpSettings } from './settings.js';
 import { mask } from './send.js';
-import { drainQueue } from '../codes/queue.js';
+import { awaitDelivery, drainQueue } from '../codes/queue.js';
 import { mailReady } from '../codes/mail.js';
 import { ensureApp as ensureCodeApp, recentRequests } from '../codes/store.js';
 import { issueCode, verifyCode as verifyWithEngine } from '../codes/service.js';
@@ -182,24 +182,27 @@ export async function requestCode({ app, channel, target, name = null, ip = '', 
   // صف را هل می‌دهیم تا در بارِ کم منتظرِ تیکِ بعدی نماند
   drainQueue().catch(() => { /* خطا روی ردیفِ خودش ثبت می‌شود */ });
   const ready = mailReady();
+  const receipt = ready ? await awaitDelivery(result.id, { timeoutMs: 6000 }) : null;
+  const sent = receipt?.state === 'sent';
+  const queued = receipt?.state === 'pending';
 
   return {
     ok: true,
     app,
     channel: 'email',
     to: mask(target),
-    // ایمیل در صف است؛ اگر سرورِ ایمیل تنظیم نشده باشد، کد فقط در پنل هست
-    sent: ready,
+    sent, queued,
     via: ready ? 'email' : null,
     needsSetup: !ready,
     tookMs: Date.now() - started,
-    expiresIn: result.expiresIn,
+    expiresIn: Math.max(0, result.expiresIn - Math.ceil((Date.now() - started) / 1000)),
     resendIn: result.resendIn,
     codeLength: result.codeLength,
-    message: ready
-      ? `کد ${result.codeLength} رقمی فرستاده شد`
-      : 'سرورِ ایمیل هنوز تنظیم نشده — کد در «پنل ← کدهای شش‌رقمی» دیده می‌شود',
-    deliveryError: null,
+    message: !ready ? 'ارسال ایمیل هنوز تنظیم نشده است'
+      : sent ? 'سرویس ایمیل پیام را پذیرفت. پوشهٔ اسپم را هم بررسی کنید.'
+      : queued ? 'ایمیل در صف ارسال است'
+      : 'ارسال ایمیل انجام نشد. دوباره تلاش کنید.',
+    deliveryError: ready && !sent && !queued ? 'not_sent' : null,
   };
 }
 

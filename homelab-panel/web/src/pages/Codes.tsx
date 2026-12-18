@@ -21,6 +21,7 @@
 //  فهرستِ زنده خودش هر دو ثانیه تازه می‌شود، چون کد دو دقیقه بیشتر عمر
 //  نمی‌کند و صفحه‌ای که باید دستی نو شود، همیشه کدِ مرده نشان می‌دهد.
 // ---------------------------------------------------------------------------
+import { codeLabel, secondsRemaining } from './codeStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLive } from '../useLive';
@@ -216,14 +217,18 @@ function LiveTab({ onQueue, app, onApp }: { onQueue: (q: QueueState) => void; ap
   // ساعتِ صفحه، تا شمارشِ معکوس بینِ دو بار گرفتنِ داده هم جلو برود
   const [tick, setTick] = useState(Date.now());
   const alive = useRef(true);
+  const clockOffset = useRef(0);
 
   const load = useCallback(async () => {
     try {
       //  ⚠️ همه را می‌گیرد و خودِ صفحه به تب‌ها پخش می‌کند: تبِ «پمپ» هم کدِ
       //  دفترِ سرورِ حساب را می‌خواهد هم کدِ دستیِ موتورِ پنل، و سرور یک
       //  فیلترِ یک‌نامی دارد.
-      const res = await api<{ items: LiveItem[]; queue: QueueState; accountError?: string }>('/api/codes-admin/live');
+      const res = await api<{ items: LiveItem[]; queue: QueueState; now?: number; accountError?: string }>('/api/codes-admin/live');
       if (!alive.current) return;
+      const received = Date.now();
+      clockOffset.current = typeof res.now === 'number' && Number.isFinite(res.now) ? res.now - received : 0;
+      setTick(received + clockOffset.current);
       setItems(res.items);
       setQueue(res.queue);
       setAccountError(res.accountError || '');
@@ -238,7 +243,7 @@ function LiveTab({ onQueue, app, onApp }: { onQueue: (q: QueueState) => void; ap
     load();
     //  نبضِ آگاهانه: ساعتِ شمارشِ معکوسِ روی صفحه است، نه خواندنِ داده
     //  ⚠️ این یکی نبضِ داده نیست، ساعتِ شمارشِ معکوسِ روی صفحه است و می‌ماند
-    const clock = setInterval(() => setTick(Date.now()), 1000);
+    const clock = setInterval(() => setTick(Date.now() + clockOffset.current), 1000);
     return () => {
       alive.current = false;
       clearInterval(clock);
@@ -270,14 +275,15 @@ function LiveTab({ onQueue, app, onApp }: { onQueue: (q: QueueState) => void; ap
     return names.includes(i.app);
   }, [app]);
 
+  const active = useMemo(() => (items || []).filter((i) => secondsRemaining(i, tick) > 0), [items, tick]);
   const shown = useMemo(
-    () => (items || []).filter((i) => inTab(i) && (!onlyLive || i.status === 'live')),
-    [items, onlyLive, inTab]
+    () => (onlyLive ? active : items || []).filter(inTab),
+    [items, active, onlyLive, inTab]
   );
 
   //  تب‌های برنامه: پمپ و دکان همیشه؛ برنامه‌های خودِ پنل که زیرِ آن دو
   //  نمی‌روند، هر کدام تبِ خودشان — با شمارِ کدهای زندهٔ همان برنامه.
-  const liveOf = (names: string[]) => (items || []).filter((i) => i.status === 'live' && names.includes(i.app)).length;
+  const liveOf = (names: string[]) => active.filter((i) => names.includes(i.app)).length;
   const appTabs = useMemo(() => {
     const extra = apps.filter((a) => !Object.values(TAB_APPS).some((names) => names.includes(a.slug)));
     return [
@@ -287,10 +293,10 @@ function LiveTab({ onQueue, app, onApp }: { onQueue: (q: QueueState) => void; ap
       ...extra.map((a) => ({ id: a.slug, label: a.name, badge: liveOf([a.slug]) })),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apps, items, t]);
+  }, [apps, active, t]);
 
   //  ⚠️ از خودِ فهرست شمرده می‌شوند، نه از یک مسیرِ دوم: یک حقیقت، یک منبع
-  const liveCount = useMemo(() => (items || []).filter((i) => inTab(i) && i.status === 'live').length, [items, inTab]);
+  const liveCount = useMemo(() => active.filter(inTab).length, [active, inTab]);
   const dayCount = useMemo(() => {
     const since = Date.now() - 24 * 3600 * 1000;
     return (items || []).filter((i) => inTab(i) && Number(i.createdAt || 0) >= since).length;
@@ -600,20 +606,9 @@ function MakeCodeModal({ target, onClose, onDone }: { target: { slug: string; na
 
 function CodeRow({ item, now }: { item: LiveItem; now: number }) {
   const { t } = useApp();
-  const left = Math.max(0, Math.round((item.expiresAt - now) / 1000));
-  const live = item.status === 'live' && left > 0;
-
-  /*
-   *  ⚠️ **کدِ ردیفِ سرورِ حساب از ۱.۵۰.۳ خودش در فهرست می‌آید** — خواستهٔ
-   *  صریحِ صاحب سامانه: «کدهایی که ساخته می‌شه اول همین‌جا بیان و بعد بره
-   *  به ایمیل». سرور آن را یک بار می‌پرسد و نگه می‌دارد
-   *  (`server/src/codes/mirror.js`)، پس دفترِ ممیزی برای هر کد **یک**
-   *  ردیف دارد و تازه شدنِ دو‌ونیم‌ثانیه‌ایِ صفحه هیچ ردیفِ تازه‌ای
-   *  نمی‌سازد — همان نگرانیِ واقعیِ قاعدهٔ ۱۴۰۵/۰۷/۰۴.
-   *
-   *  ⛔ و این دکمه برداشته **نشد**: سرورِ حسابِ کهنه، سقفِ هر دور، یا یک
-   *  خطای گذرا یعنی ردیفی که کدش نیامده — و آن ردیف نباید بن‌بست باشد.
-   */
+  const left = secondsRemaining(item, now);
+  const live = left > 0;
+  // A hidden code can still be active. Only the server grants test-mode visibility.
   /*
    *  ⛔ **سه دفترِ کد، سه در.** یکی کردنشان یعنی ۴۰۴ برای نیمی از ردیف‌ها:
    *  کدِ ورود در `logins` است و کدِ ثبت‌نام در `otp`.
@@ -623,7 +618,7 @@ function CodeRow({ item, now }: { item: LiveItem; now: number }) {
   const [shown, setShown] = useState('');
   const [revealing, setRevealing] = useState(false);
   const [revealError, setRevealError] = useState('');
-  const code = item.code || shown;
+  const code = live ? item.code || shown : '';
 
   const reveal = async () => {
     if (revealing) return;
@@ -745,9 +740,7 @@ function CodeRow({ item, now }: { item: LiveItem; now: number }) {
           </>
         ) : (
           <span className="text-xs text-ink-muted">
-            {item.status === 'used' ? t('codesUsed')
-              : item.status === 'replaced' ? t('codesReplaced')
-              : t('codesExpired')}
+            {t(codeLabel(item, now))}
           </span>
         )}
       </Cell>
