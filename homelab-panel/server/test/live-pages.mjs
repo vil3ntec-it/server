@@ -133,9 +133,9 @@ const codes = read('pages/Codes.tsx');
 
 //  ۲.۴ — شمارشِ معکوسِ زنده
 check('۲.۴ شمارشِ معکوس تا انقضا روی ردیف است',
-  /expiresAt - now\) \/ 1000/.test(codes) && /\{left\}s/.test(codes));
+  /expiresAt - now\) \/ 1000/.test(read('pages/codeStatus.ts')) && codes.includes('secondsRemaining(item, now)') && /\{left\}s/.test(codes));
 check('و ساعتش از حلقهٔ خواندن جداست',
-  /setTick\(Date\.now\(\)\), 1000\)/.test(codes),
+  codes.includes('setInterval(() => setTick(Date.now() + clockOffset.current), 1000)') && codes.includes('res.now - received'),
   'یکی بودنشان همان چیزی است که هر ثانیه یک درخواست می‌ساخت');
 
 //  ۲.۵ — نامهٔ آماده با یک کلیک
