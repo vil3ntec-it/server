@@ -32,6 +32,7 @@ const check = (name, ok, extra = '') => {
 };
 
 /* ───────────── سرورِ حسابِ ساختگی (شکلِ main ِ shop) ───────────── */
+let subscriberGoal = { enabled: false, target: 1000, description: '' };
 const NOW = Date.now();
 const DAY = 86400e3;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -73,6 +74,10 @@ const fake = http.createServer((req, res) => {
     if (p === '/api/admin/me') return j(200, { admin: { id: 'a1', username: 'boss', role: 'superadmin' }, capabilities: ['actor.v1', 'idempotent-writes.v1'], serverTime: NOW });
     seen.push({ method: req.method, path: p, query: Object.fromEntries(u.searchParams), body, idem: String(req.headers['idempotency-key'] || '') });
 
+    if (p === '/api/admin/sales/subscriber-goal') {
+      if (req.method === 'PUT') subscriberGoal = body;
+      return j(200, { goal: { ...subscriberGoal, buyers: 2, remaining: subscriberGoal.target - 2 }, canEdit: true });
+    }
     if (p === '/api/admin/business-catalog' && req.method === 'GET') return j(200, { types: [{ business_type: 'mobile', stable: 'hidden', preview: 'hidden', revision: 0 }] });
     if (p === '/api/admin/business-catalog/mobile' && req.method === 'PUT') return j(200, { business_type: 'mobile', ...body, revision: 1 });
     if (p === '/api/admin/release/beta') {
@@ -224,6 +229,21 @@ try {
   for (const [u, role] of [['adm1', 'admin'], ['adm2', 'admin'], ['op1', 'operator'], ['view1', 'viewer'], ['view2', 'viewer']]) {
     await api('POST', '/api/auth/users', { username: u, password: `Par-${role}-1405-${u}`, role }, H(owner));
   }
+  const goalPath = C + '/subscriber-goal';
+  const goal = { enabled: true, target: 850, description: 'فروش آنلاین' };
+  const viewer = await login('view1', 'Par-viewer-1405-view1');
+  check('subscriber goal read-only for viewer', (await api('GET', goalPath, undefined, H(viewer))).json?.canEdit === false);
+  check('viewer cannot publish a goal', (await api('PUT', goalPath, goal, H(viewer))).status === 403);
+  check('invalid target rejected', (await api('PUT', goalPath, { ...goal, target: 0 }, H(owner))).status === 400);
+  check('owner can publish', (await api('PUT', goalPath, goal, H(owner))).json?.goal.target === 850);
+  check('published goal survives another read', (await api('GET', goalPath, undefined, H(owner))).json?.goal.description === goal.description);
+  const customGoal = { ...goal, metric: 'custom', title: 'فروش آنلاین', unit: 'مرحله', current: 3 };
+  check('manual goal requires a unit', (await api('PUT', goalPath, { ...customGoal, unit: '' }, H(owner))).status === 400);
+  check('unknown goal metric rejected', (await api('PUT', goalPath, { ...goal, metric: 'pump' }, H(owner))).status === 400);
+  check('manual count saved', (await api('PUT', goalPath, customGoal, H(owner))).json?.goal.current === 3);
+  check('custom unit preserved', (await api('GET', goalPath, undefined, H(owner))).json?.goal.unit === customGoal.unit);
+  check('forged automatic count stripped', (await api('PUT', goalPath, { ...goal, metric: 'active', current: 42 }, H(owner))).json?.goal.current === undefined);
+  check('owner can hide the goal', (await api('PUT', goalPath, { ...goal, enabled: false }, H(owner))).json?.goal.enabled === false);
   const T = { owner, adm: await login('adm1', 'Par-admin-1405-adm1'), adm2: await login('adm2', 'Par-admin-1405-adm2'),
     op: await login('op1', 'Par-operator-1405-op1'), view: await login('view1', 'Par-viewer-1405-view1'), view2: await login('view2', 'Par-viewer-1405-view2') };
   check('شش نشست: مالک، دو admin، operator، دو viewer', Object.values(T).every(Boolean), JSON.stringify(Object.keys(T).filter((k) => !T[k])));

@@ -166,6 +166,11 @@ try {
   check('رمزِ کوتاه‌تر از ۱۲ نویسه: ۴۰۰', short.status === 400 && short.json?.error === 'passphrase_too_short', JSON.stringify(short));
 
   const info = await A.call('GET', '/api/move/info', undefined, owner);
+  const kitDenied = await A.call('POST', '/api/move/offline-kit', {}, admin2);
+  check('Full transfer tool is owner-only', kitDenied.status === 403 && kitDenied.json?.error === 'owner_only');
+  const kitUnavailable = await A.call('POST', '/api/move/offline-kit', {}, owner);
+  check('Unpackaged test server cannot launch a host program', info.json?.canLaunchKit === false && kitUnavailable.status === 409);
+
   check('مالک: «چه نمی‌رود» با دلیل (تونل هم)', info.status === 200 && info.json.excluded.some((x) => x.what === 'cloudflared/' && /تونل/.test(x.why)), JSON.stringify(info.json).slice(0, 300));
 
   const ex = await A.call('POST', '/api/move/export', { passphrase: PASS }, owner);

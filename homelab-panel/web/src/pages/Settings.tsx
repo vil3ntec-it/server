@@ -114,6 +114,7 @@ export default function Settings() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <h1 className="text-base font-semibold">{t('settings')}</h1>
+      {owner && <MoveServerCard />}
 
       <Card title={t('general')} icon={<Server className="h-4 w-4" />}>
         <Field label={t('serverName')}>
@@ -287,7 +288,7 @@ export default function Settings() {
       </Card>
 
       {/* جابه‌جایی به کامپیوترِ دیگر (۱.۵۰.۹۳) — کنارِ پوشهٔ داده، فقط مالک (سرور هم فقط مالک را راه می‌دهد) */}
-      {owner && <MoveServerCard />}
+
 
       {/* سرورهای من (۱.۵۰.۹۴) — وصلِ همین سرور به یک مرکز؛ فقط مالک */}
       {owner && <FleetLinkCard />}

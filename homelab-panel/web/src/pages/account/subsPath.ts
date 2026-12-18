@@ -22,7 +22,7 @@ export type SubsApp = 'pump' | 'shop';
  *  زبانه‌های «اشتراک‌ها» در بخشِ هر برنامه. نام‌ها همان `?tab=`ِ بخشِ کهنه‌اند
  *  تا نشانیِ ذخیره‌شده به همان زبانه برسد.
  */
-export const SUBS_VIEWS = ['subs', 'groups', 'plans', 'discounts', 'codes', 'requests', 'visitors', 'reps', 'sales'] as const;
+export const SUBS_VIEWS = ['subs', 'goal', 'groups', 'plans', 'discounts', 'codes', 'requests', 'visitors', 'reps', 'sales'] as const;
 export type SubsView = (typeof SUBS_VIEWS)[number];
 
 /**
@@ -32,7 +32,7 @@ export type SubsView = (typeof SUBS_VIEWS)[number];
  *     میزِ فروشگاه است (`/shop-desk/groups`).
  */
 export function onlyAppOf(view: string): SubsApp | null {
-  if (view === 'requests' || view === 'groups') return 'shop';
+  if (view === 'goal' || view === 'requests' || view === 'groups') return 'shop';
   return null;
 }
 

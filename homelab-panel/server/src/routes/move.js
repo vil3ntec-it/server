@@ -9,6 +9,8 @@
 // ---------------------------------------------------------------------------
 import express, { Router } from 'express';
 import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { requireAuth, requireRole, requireRecentAuth, isInitialized } from '../auth.js';
 import { denyUnlessShellAllowed } from '../lib/shell-owner.js';
 import { audit } from '../lib/audit.js';
@@ -18,6 +20,12 @@ import { isDirectLocal, checkSetupCode, hasSetupCode, issueSetupCode, clearSetup
 import * as move from '../backup/move.js';
 
 const router = Router();
+const kitDirectory = path.resolve(import.meta.dirname, '../../offline-transfer');
+function canLaunchKit(req) {
+  return process.platform === 'win32' && isDirectLocal(req) &&
+    ['Backup Server.cmd', 'runtime/node.exe', 'offline-kit.mjs', 'offline-host.mjs', 'move-server.mjs']
+      .every(name => fs.existsSync(path.join(kitDirectory, name)));
+}
 
 const ownerOnly = (what) => (req, res, next) => (denyUnlessShellAllowed(req, res, what) ? next() : undefined);
 const ownerChain = (what, { reauth = true } = {}) => [requireAuth, requireRole('admin'), ownerOnly(what), ...(reauth ? [requireRecentAuth] : [])];
@@ -82,13 +90,27 @@ function sendError(res, e) {
 
 router.get('/info', ...ownerChain('panel.move.export', { reauth: false }), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, ...move.moveInfo() });
+  res.json({ ok: true, ...move.moveInfo(), canLaunchKit: canLaunchKit(req) });
 });
 
 /**
  * بی ورود (صفحهٔ ورود پس از راه‌اندازیِ دوباره): فقط «آیا نصبِ تازه است» و خلاصهٔ بی‌نامِ آخرین بازگردانی تا
  * ۳۰ دقیقه پس از آن — نه نامِ فایل، نه نشانیِ پوشه، نه متنِ اختلاف‌ها.
  */
+router.post('/offline-kit', ...ownerChain('panel.move.export'), (req, res, next) => {
+  if (!canLaunchKit(req)) return res.status(409).json({ error: 'local_kit_unavailable', message: 'ابزار انتقال را روی کامپیوتر سرور باز کنید.' });
+  // Fixed installed launcher, with its own interactive console so the owner can close the panel.
+  const child = spawn(path.join(process.env.SystemRoot, 'System32', 'cmd.exe'),
+    ['/d', '/c', 'start "" cmd.exe /d /c call "Backup Server.cmd"'],
+    { cwd: kitDirectory, windowsVerbatimArguments: true, windowsHide: true, stdio: 'ignore' });
+  child.once('error', next);
+  child.once('exit', code => {
+    if (code !== 0) return res.status(500).json({ error: 'kit_launch_failed' });
+    audit(req, 'panel.move.kit_opened', { ok: true });
+    res.json({ opened: true });
+  });
+});
+
 router.get('/public', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const last = move.lastImport();
