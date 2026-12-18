@@ -25,6 +25,7 @@ type Info = {
   accountServer: { supervised: boolean; running: boolean };
   excluded: { what: string; why: string; optional: string | null }[];
   outside: string[];
+  canLaunchKit: boolean;
   pending: boolean;
   lastImport: null | { at: string; ok: boolean; error?: string; previous?: string | null; summary?: Summary; compare?: { same: boolean; diffs: string[]; files: number } };
 };
@@ -257,6 +258,7 @@ export function MoveServerCard() {
   const [info, setInfo] = useState<Info | null>(null);
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
+  const [kitState, setKitState] = useState<'idle' | 'opening' | 'opened'>('idle');
   const [withBackups, setWithBackups] = useState(false);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -296,6 +298,16 @@ export function MoveServerCard() {
   const last = info?.lastImport;
   return (
     <Card title={t('mvTitle')} icon={<ArrowLeftRight className="h-4 w-4" />}>
+      {info?.canLaunchKit && <div className="mb-4 rounded-xl border border-line p-4">
+        <h3 className="mb-1 font-semibold">{t('mvKitTitle')}</h3>
+        <p className="mb-3 text-xs leading-6 text-ink-muted">{t('mvKitIntro')}</p>
+        <button className="btn btn-primary" disabled={kitState === 'opening'} onClick={async () => {
+          setKitState('opening'); setError(null);
+          try { await api('/api/move/offline-kit', { method: 'POST', body: {} }); setKitState('opened'); }
+          catch (e) { setError(err(e)); setKitState('idle'); }
+        }}>{t('mvKitOpen')}</button>
+        {kitState === 'opened' && <p role="status" className="mt-2 text-xs">{t('mvKitOpened')}</p>}
+      </div>}
       <p className="text-xs leading-6 text-ink-muted">{t('mvIntro')}</p>
 
       {last && (

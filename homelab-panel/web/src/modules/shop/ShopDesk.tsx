@@ -20,6 +20,7 @@
 //  می‌گوید و برنامه «تمام شده».
 // ---------------------------------------------------------------------------
 import { useState } from 'react';
+import SubscriberGoal from './console/SubscriberGoal';
 import { Navigate } from 'react-router-dom';
 import { Clock, KeyRound, MessagesSquare, Store, Users, Wifi } from 'lucide-react';
 
@@ -338,7 +339,7 @@ export function Codes() {
  */
 export function ShopSubs({ params }: { params: URLSearchParams }) {
   if (params.get('view') === 'sales') return <Navigate to="/shop?tab=finance" replace />;
-  return <AppSubscriptions app="shop" groups={<SubGroups />} omit={['sales']} />;
+  return <AppSubscriptions app="shop" goal={<SubscriberGoal />} groups={<SubGroups />} omit={['sales']} />;
 }
 
 /*

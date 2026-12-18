@@ -92,7 +92,7 @@ for (const [app] of cases) {
   const fake = { send: async (letter) => { actual = letter; return { response: '250 ok' }; } };
   await sendCodeEmail({ to: 'test@example.org', code: '005904', app, settings, mailer: fake, expiresAt: Date.UTC(2026, 0, 3, 21, 12, 34) });
   check(app + ' sends plain mail with one code and original deadline', actual.to === 'test@example.org' &&
-    !actual.html && !actual.subject.includes('005904') && !actual.text.slice(0, 150).includes('005904') &&
+    !actual.html && !actual.subject.includes('005904') && actual.text.split('\n\n')[1] === '005904' &&
     actual.text.split('005904').length === 2 && actual.text.includes('۰۱:۴۲:۳۴'));
 }
 (await import('../src/db.js')).db.close();

@@ -106,7 +106,7 @@ try {
   step('UTF-8 plain verification email for the requested recipient',
     /To: <sara@example.com>/i.test(headers) && /Content-Type: text\/plain; charset=UTF-8/i.test(headers)
       && !/multipart|Content-ID:|text\/html/i.test(last));
-  step('Code stays out of the notification preview', !!saraCode && !body.slice(0, 150).includes(saraCode));
+  step('Code is easy to select on the second paragraph', !!saraCode && body.split(/\r?\n\r?\n/)[1] === saraCode);
   step('One verification code and the original deadline', !!saraCode && body.split(saraCode).length === 2 && body.includes('به وقت کابل'));
   const login = await fetch(`${BASE}/api/v1/app/auth/verify-code`,{method:'POST',headers:J({'x-api-key':keys['site-a']}),
     body:JSON.stringify({app:'site-a',email:'sara@example.com',code:saraCode})}).then(r=>r.json());

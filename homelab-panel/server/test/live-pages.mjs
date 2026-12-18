@@ -297,7 +297,7 @@ check('۴.۲ داشبورد هر شش عدد را نشان می‌دهد',
   check('⇒ پمپ‌بنزین‌ها و فروشگاه‌ها خودشان اشتراکِ خودشان را دارند — همان صفحه، با بخشِ ثابت',
     /<AppSubscriptions app="pump" \/>/.test(stations) && !/\/subscriptions/.test(stations)
     //  (فاز ۲: «فروش و درآمد»ِ دکان زبانهٔ «مالی» ِ همان میز است ⇒ `omit`، و ‎view=sales‎ به آن‌جا می‌رود)
-    && /<AppSubscriptions app="shop" groups=\{<SubGroups \/>\}( omit=\{\['sales'\]\})? \/>/.test(shopDesk) && !/\/subscriptions/.test(shopDesk));
+    && /<AppSubscriptions app="shop" goal=\{<SubscriberGoal \/>\} groups=\{<SubGroups \/>\}( omit=\{\['sales'\]\})? \/>/.test(shopDesk) && !/\/subscriptions/.test(shopDesk));
   /*
    *  ⛔ «هیچ قابلیتی از دست نرود»: هر زبانهٔ بخشِ کهنه (و فروش) همین‌جا با
    *  `fixedApp` است — نه رونوشت. درخواستِ خرید فقط دکان (جدولش به shops بند است).

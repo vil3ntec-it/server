@@ -32,6 +32,7 @@ import Sales from './Sales';
 
 const LABEL: Record<SubsView, string> = {
   subs: 'اشتراک‌ها',
+  goal: 'هدف برنامه',
   groups: 'سه گروه',
   plans: 'پلن‌ها و قیمت‌ها',
   discounts: 'تخفیف‌ها و کمپین',
@@ -42,17 +43,18 @@ const LABEL: Record<SubsView, string> = {
   sales: 'فروش و درآمد',
 };
 
-export default function AppSubscriptions({ app, groups, omit = [] }: {
+export default function AppSubscriptions({ app, groups, goal, omit = [] }: {
   app: AppId;
   /** «سه گروه»ِ میزِ فروشگاه (دارد / ندارد / تمام شده) — فقط وقتی داده شود زبانه دارد */
   groups?: ReactNode;
+  goal?: ReactNode;
   /** زبانه‌ای که بخشِ میزبان خودش جای جدا برایش دارد (فروشگاه: «فروش و درآمد» ⇒ زبانهٔ «مالی») */
   omit?: SubsView[];
 }) {
   const [params] = useSearchParams();
   const loc = useLocation();
   const navigate = useNavigate();
-  const views = viewsOf(app).filter((v) => (v !== 'groups' || Boolean(groups)) && !omit.includes(v));
+  const views = viewsOf(app).filter((v) => (v !== 'goal' || Boolean(goal)) && (v !== 'groups' || Boolean(groups)) && !omit.includes(v));
   const want = params.get('view') || 'subs';
   const active: SubsView = views.find((v) => v === want) || 'subs';
 
@@ -70,6 +72,7 @@ export default function AppSubscriptions({ app, groups, omit = [] }: {
     <div className="flex flex-col gap-3">
       <Tabs tabs={views.map((id) => ({ id, label: LABEL[id] }))} active={active} onChange={go} />
       {active === 'subs' && <Customers fixedApp={app} embedded />}
+      {active === 'goal' && goal}
       {active === 'groups' && groups}
       {active === 'plans' && <Plans fixedApp={app} />}
       {active === 'discounts' && <Discounts fixedApp={app} />}

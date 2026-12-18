@@ -255,6 +255,7 @@ export default function MyServers() {
         action={!isNode && !adding ? <button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> {t('fsAdd')}</button> : null}
       >
         <p className="text-xs leading-6 text-ink-soft">{t('fsIntro')}</p>
+        <button className="btn btn-sm mt-2" onClick={() => document.getElementById('server-transfer')?.scrollIntoView({ block: 'start' })}>{t('mvTitle')}</button>
         {isNode && data.node.link && (
           <Notice tone="info">
             {t('fsRoleNode', { name: data.node.link.centerName || data.node.link.centerUrl })}{' '}
@@ -334,7 +335,7 @@ export default function MyServers() {
       {(isNode || !data.nodes.some((n) => n.status === 'active')) && <FleetLinkBody data={data} load={load} />}
 
       {/* «جابه‌جایی به کامپیوترِ دیگر» (1.50.93) — همین‌جا، چون «تنظیمات» در features.ts خاموش است و کارت آن‌جا دیده نمی‌شد */}
-      <MoveServerCard />
+      <section id="server-transfer"><MoveServerCard /></section>
 
       <ConfirmDialog
         open={Boolean(pending)}
