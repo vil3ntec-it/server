@@ -98,8 +98,16 @@ try {
   await fetch(`${BASE}/api/v1/app/auth/request-code`,{method:'POST',headers:J({'x-api-key':keys['site-a']}),
     body:JSON.stringify({app:'site-a',email:'sara@example.com',name:'سارا'})});
   await wait(400);
-  const l2 = await fetch(`${BASE}/api/codes-admin/live`,{headers:A}).then(r=>r.json());
-  const saraCode = l2.items.find(i=>i.email==='sara@example.com')?.code;
+  // Verify with the actual SMTP body rather than the test-only admin view.
+  const last = inbox.at(-1) || '';
+  const [headers, payload] = last.split('\r\n\r\n');
+  const body = Buffer.from(payload || '', 'base64').toString('utf8');
+  const saraCode = body.match(/^([0-9]{6})$/m)?.[1];
+  step('UTF-8 plain verification email for the requested recipient',
+    /To: <sara@example.com>/i.test(headers) && /Content-Type: text\/plain; charset=UTF-8/i.test(headers)
+      && !/multipart|Content-ID:|text\/html/i.test(last));
+  step('Code stays out of the notification preview', !!saraCode && !body.slice(0, 150).includes(saraCode));
+  step('One verification code and the original deadline', !!saraCode && body.split(saraCode).length === 2 && body.includes('به وقت کابل'));
   const login = await fetch(`${BASE}/api/v1/app/auth/verify-code`,{method:'POST',headers:J({'x-api-key':keys['site-a']}),
     body:JSON.stringify({app:'site-a',email:'sara@example.com',code:saraCode})}).then(r=>r.json());
   step('ورود از /api/v1/app انجام شد', login.ok===true, JSON.stringify(login).slice(0,150));
@@ -113,23 +121,6 @@ try {
   const ref = await fetch(`${BASE}/api/v1/app/auth/refresh`,{method:'POST',headers:J(),
     body:JSON.stringify({refreshToken:login.refreshToken})}).then(r=>r.json());
   step('تمدید کار می‌کند', ref.ok===true && ref.token!==login.token, JSON.stringify(ref).slice(0,150));
-
-  console.log('\n── ایمیلی که رفت: قالبِ صاحبِ سامانه، با کدِ خودِ همان شخص ──');
-  const last = inbox[inbox.length-1];
-  const b64 = last.split('Content-Transfer-Encoding: base64')[2]?.split('\r\n\r\n')[1]?.split('\r\n--')[0];
-  const html = Buffer.from(String(b64).replace(/\r\n/g,''),'base64').toString('utf8');
-  //  ⚠️ تا ۱.۵۰.۱۷ این‌جا «سارا عزیز» خواسته می‌شد — قالبِ قدیمی نام داشت.
-  //  قالب‌های صاحبِ سامانه (۱۴۰۵/۰۷/۱۳) جای نام ندارند و «نوشته‌هایشان را دست
-  //  نزن» صریح است؛ پس سنجه همان قالب را می‌خواهد، نه نام را.
-  step('قالبِ صاحبِ سامانه رفت، نه قالبِ قدیمی',
-    html.includes('کد ورود شما') && !html.includes('کد تأیید حساب شما در VILL3N'), html.slice(0,80));
-  //  ⚠️ از `<body` شمرده می‌شود، نه از سرِ فایل: نسخهٔ جیمیل‌پسند (۱.۵۰.۲۳)
-  //  سرِ `<head>`ِ بلندتری دارد و «۴۰۰ نویسهٔ اولِ فایل» دیگر به بدنه نمی‌رسید.
-  const body = html.indexOf('<body');
-  const top = html.slice(body, html.indexOf('</div>', body));
-  step('⛔ کد در پیش‌نمایشِ پنهانِ سرِ نامه نیست',
-    body > 0 && /display:none/.test(html.slice(body, body + 400)) && !top.includes(String(saraCode)));
-  step('کدِ خودِ همان شخص در ایمیل هست', html.includes(String(saraCode)), String(saraCode));
 
   console.log('\n── خروج ──');
   await fetch(`${BASE}/api/v1/app/auth/logout`,{method:'POST',headers:J({authorization:`Bearer ${ref.token}`}),body:'{}'});

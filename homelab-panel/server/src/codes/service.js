@@ -19,7 +19,6 @@
 //  جواب برمی‌گردد؛ ایمیل پشتِ سر می‌رود.
 // ---------------------------------------------------------------------------
 import crypto from 'node:crypto';
-import { logEvent } from '../db.js';
 import { jwtSecret } from '../auth.js';
 import { sealValue, openValue } from '../control/vault.js';
 import { codeSettings } from './settings.js';
@@ -266,32 +265,4 @@ export function verifyCode({ app, email, code, settings = codeSettings() }) {
     purpose: record.purpose,
     message: 'کد درست است',
   };
-}
-
-/* ------------------------- ارسالِ خودکارِ کدِ تازه ------------------------- */
-
-/**
- * «کدش را نگرفت» — کدِ تازه برای همان ایمیل، بدونِ اینکه کسی چیزی بزند.
- *
- * کدِ قبلی همین‌جا باطل می‌شود (issueCode خودش این کار را می‌کند)، پس کاربر
- * اگر هر دو ایمیل را گرفت، تازه‌ترین کد آن است که کار می‌کند — همان که
- * جلوی چشمش است.
- */
-export function autoResend(previous, settings = codeSettings()) {
-  const result = issueCode({
-    app: previous.app,
-    email: previous.email,
-    subjectId: previous.subject_id,
-    subjectName: previous.subject_name,
-    purpose: previous.purpose,
-    ip: previous.ip,
-    settings,
-    force: true, // فاصلهٔ اجباری مالِ درخواستِ کاربر است، نه تلاشِ خودِ سرور
-    parentId: previous.id,
-    resendChain: (previous.resend_chain || 0) + 1,
-  });
-  if (result.ok) {
-    logEvent('info', 'panel', `کدِ تازه برای ${maskEmail(previous.email)} خودکار ساخته شد (${previous.app})`);
-  }
-  return result;
 }

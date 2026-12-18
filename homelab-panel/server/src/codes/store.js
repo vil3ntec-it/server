@@ -283,7 +283,7 @@ export function countForEmail(email, sinceMs) {
   return db
     .prepare(
       `SELECT COUNT(*) AS n FROM code_requests
-        WHERE email = ? AND created_at > ? AND resend_chain = 0`
+        WHERE email = ? AND created_at > ? AND (resend_chain = 0 OR parent_id IS NULL)`
     )
     .get(email, sinceMs).n;
 }
@@ -294,7 +294,7 @@ export function countForIp(ip, sinceMs) {
   return db
     .prepare(
       `SELECT COUNT(*) AS n FROM code_requests
-        WHERE ip = ? AND created_at > ? AND resend_chain = 0`
+        WHERE ip = ? AND created_at > ? AND (resend_chain = 0 OR parent_id IS NULL)`
     )
     .get(ip, sinceMs).n;
 }
@@ -421,17 +421,29 @@ export function queueDepth(now = Date.now()) {
  * کدهایی که وقتش رسیده خودکار دوباره بروند: هنوز مصرف نشده‌اند، باطل
  * نشده‌اند، و از ساختشان به‌اندازهٔ کافی گذشته.
  */
+export function requeueLiveCode(row, now = Date.now()) {
+  // Reuse the same challenge. Attempts, original deadline and user rate limits survive retries.
+  const changed = db.prepare(
+    `UPDATE code_requests SET send_state='queued', next_attempt_at=?, resend_chain=resend_chain+1,
+       send_tries=0, send_error=NULL, send_response=NULL
+     WHERE id=? AND send_state='sent' AND resend_chain=? AND expires_at>?
+       AND used_at IS NULL AND cancelled_at IS NULL`
+  ).run(now, row.id, row.resend_chain, now).changes;
+  if (changed) liveBump();
+  return Boolean(changed);
+}
+
 export function dueForAutoResend({ afterMs, maxChain, now = Date.now(), limit = 50 }) {
   return db
     .prepare(
       `SELECT * FROM code_requests
         WHERE used_at IS NULL AND cancelled_at IS NULL
-          AND send_state IN ('sent', 'failed')
+          AND send_state = 'sent' AND expires_at > ?
           AND resend_chain < ?
-          AND created_at <= ?
+          AND sent_at <= ?
         ORDER BY id LIMIT ?`
     )
-    .all(maxChain, now - afterMs, limit);
+    .all(now, maxChain, now - afterMs, limit);
 }
 
 /** ردیف‌های کهنه می‌روند — چه مصرف شده باشند چه منقضی */

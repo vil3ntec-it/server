@@ -221,7 +221,7 @@ async function handleRequestCode(req, res) {
      صفحهٔ «کد را وارد کنید» بی‌خود منتظر نماند.
      اگر اصلاً سرویسی تنظیم نشده باشد (needsSetup) داستان فرق دارد: آن‌جا کد در
      لاگِ پنل هست و صاحبِ سرور دارد تست می‌کند، پس مسیر باز می‌ماند. */
-  if (!result.sent && !result.needsSetup) {
+  if (!result.sent && !result.queued && !result.needsSetup) {
     return res.status(502).json({ ...result, ok: false, error: 'not_sent' });
   }
   res.json(result);

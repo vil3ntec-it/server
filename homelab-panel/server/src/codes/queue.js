@@ -16,10 +16,10 @@
 //  نمی‌شود و بالا که آمد، همان‌جا ادامه می‌دهد.
 // ---------------------------------------------------------------------------
 import { logEvent } from '../db.js';
-import { getApp } from './store.js';
+import { getApp, getRequest, requeueLiveCode } from './store.js';
 import { codeSettings } from './settings.js';
 import { mailReady, openCodeMailer, sendCodeEmail } from './mail.js';
-import { autoResend, revealCode } from './service.js';
+import { revealCode } from './service.js';
 import {
   claimNext,
   deliveryOf,
@@ -70,6 +70,10 @@ const state = {
 
 async function sendOne(row, settings, mailer = null) {
   const app = getApp(row.app);
+  if (!app?.enabled) {
+    markSendFailed(row.id, 'برنامه غیرفعال است');
+    return { ok: false, connectionLost: false };
+  }
   const code = revealCode(row);
 
   if (!code) {
@@ -86,7 +90,7 @@ async function sendOne(row, settings, mailer = null) {
       app: row.app,
       appName: app?.name || row.app,
       subject: app?.subject || null,
-      minutes: Math.max(1, Math.round((row.expires_at - row.created_at) / 60000)),
+      expiresAt: row.expires_at,
       settings,
       mailer,
     });
@@ -111,7 +115,7 @@ async function sendOne(row, settings, mailer = null) {
     const canRetry = !permanent && tries <= settings.sendRetries && e.code !== 'mail_not_configured';
 
     const delay = connectionLost ? reconnectMs(tries) : backoffMs(tries);
-    markSendFailed(row.id, e.message, { retryAt: canRetry ? Date.now() + delay : null });
+    markSendFailed(row.id, e.message, { retryAt: canRetry && Date.now() + delay < row.expires_at ? Date.now() + delay : null });
     if (!canRetry) {
       logEvent('warn', 'panel', `کد به ${row.email} نرفت: ${String(e.message).slice(0, 200)}`);
     }
@@ -166,6 +170,11 @@ export async function drainQueue(settings = codeSettings()) {
       const row = claimNext();
       if (!row) break;
 
+      if (row.expires_at <= Date.now()) {
+        markSendFailed(row.id, 'مهلت کد پیش از ارسال تمام شد');
+        failed++;
+        continue;
+      }
       if (mailer && !mailer.usable) dropMailer();
       if (!mailer) {
         try {
@@ -176,14 +185,25 @@ export async function drainQueue(settings = codeSettings()) {
            *  است — پس ردیف را دوباره در صف می‌گذاریم تا دورِ بعد برود،
            *  نه اینکه «شکست‌خورده» علامتش بزنیم.
            */
-          markSendFailed(row.id, e.message, { retryAt: Date.now() + reconnectMs((row.send_tries || 0) + 1) });
+          const tries = (row.send_tries || 0) + 1;
+          const retryAt = Date.now() + reconnectMs(tries);
+          markSendFailed(row.id, e.message, {
+            retryAt: tries <= settings.sendRetries && !(e.smtpCode >= 500) && retryAt < row.expires_at ? retryAt : null,
+          });
           logEvent('warn', 'panel', `اتصال به سرورِ ایمیل نشد: ${String(e.message).slice(0, 200)}`);
           failed++;
           break;
         }
       }
 
-      const result = await sendOne(row, settings, mailer);
+      // A manual resend or verification can supersede a row during SMTP setup.
+      const fresh = getRequest(row.id);
+      if (!fresh || fresh.used_at != null || fresh.cancelled_at != null || fresh.expires_at <= Date.now()) {
+        if (fresh) markSendFailed(row.id, 'کد دیگر معتبر نیست');
+        failed++;
+        continue;
+      }
+      const result = await sendOne(fresh, settings, mailer);
       if (result.ok) sent++;
       else failed++;
       // اتصال مُرد؟ ردیفِ بعدی با اتصالِ نو
@@ -225,12 +245,7 @@ export async function awaitDelivery(id, { timeoutMs = 15_000, stepMs = 120 } = {
   }
 }
 
-/* --------------------- ارسالِ خودکارِ کدِ تازه ----------------------------- */
-
-/**
- * کدی که نگرفته‌اند: پس از مدتِ تعیین‌شده، کدِ تازه ساخته و در صف گذاشته
- * می‌شود — بدونِ اینکه کاربر چیزی بزند و بدونِ اینکه کسی از ما بخواهد.
- */
+// Repeat the active code without replacing it or extending its deadline.
 export function sweepAutoResend(settings = codeSettings()) {
   if (!settings.autoResendSeconds || !settings.autoResendMax) return { made: 0 };
   const due = dueForAutoResend({
@@ -239,7 +254,7 @@ export function sweepAutoResend(settings = codeSettings()) {
   });
   let made = 0;
   for (const row of due) {
-    if (autoResend(row, settings).ok) made++;
+    if (requeueLiveCode(row)) made++;
   }
   return { made };
 }

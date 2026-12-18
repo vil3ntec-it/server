@@ -86,6 +86,16 @@ check('هر تصویر Content-IDِ خودش را دارد', t.inlineParts(lette
 const qsrc = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'src', 'codes', 'queue.js'), 'utf8');
 check('⛔ صف نامِ برنامه (app) را به نامه می‌دهد', /\n\s+app: row\.app,\n/.test(qsrc));
 
+const { sendCodeEmail } = await import('../src/codes/mail.js');
+for (const [app] of cases) {
+  let actual;
+  const fake = { send: async (letter) => { actual = letter; return { response: '250 ok' }; } };
+  await sendCodeEmail({ to: 'test@example.org', code: '005904', app, settings, mailer: fake, expiresAt: Date.UTC(2026, 0, 3, 21, 12, 34) });
+  check(app + ' sends plain mail with one code and original deadline', actual.to === 'test@example.org' &&
+    !actual.html && !actual.subject.includes('005904') && !actual.text.slice(0, 150).includes('005904') &&
+    actual.text.split('005904').length === 2 && actual.text.includes('۰۱:۴۲:۳۴'));
+}
+(await import('../src/db.js')).db.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${pass} سبز، ${fails.length} سرخ`);
 if (fails.length) { for (const f of fails) console.log('  ✖', f); process.exit(1); }

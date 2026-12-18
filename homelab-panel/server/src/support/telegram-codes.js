@@ -24,23 +24,23 @@ const MIN_GAP = 2500;
 let last = 0;
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const time = (ms) => (ms ? new Date(ms).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }) : '');
+const time = (ms) => (ms ? new Date(ms).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
 
 function sendLine(r) {
   if (r.logOnly) return '📝 فقط در لاگ چاپ شد (ایمیلِ ارسال تنظیم نیست)';
-  if (r.sendState === 'sent') return `📤 به ایمیل رفت ✅${r.sentAt ? ` ${time(r.sentAt)}` : ''}`;
+  if (r.sendState === 'sent') return `📤 سرویس ایمیل پذیرفت${r.sentAt ? ` ${time(r.sentAt)}` : ''}`;
   if (r.sendState === 'failed' || r.sendError) return `❌ ایمیل نرفت: ${esc(String(r.sendError || '').slice(0, 120))}`;
   return '⏳ در صفِ ارسال به ایمیل';
 }
 function stateLine(r) {
   return {
     used: '✅ استفاده شد', replaced: '↩️ کدِ تازه‌تر جایش آمد', expired: '⌛ منقضی شد',
-  }[r.status] || `⏱ زنده تا ${time(r.expiresAt)}`;
+  }[r.status] || `⏱ معتبر تا ${time(r.expiresAt)}`;
 }
 export function codeText(r) {
   const code = r.code && r.status === 'live' ? `<code>${esc(r.code)}</code>` : '••••••';
   return [
-    `🔐 ${code}`,
+    `🔐 ${code}${r.status === 'live' && !r.code ? ' · کد پنهان است' : ''}`,
     `${esc(r.appName || r.app || '—')}${r.purpose ? ` · ${esc(r.purpose)}` : ''}`,
     `✉️ ${esc(r.email || r.emailMasked || '—')}`,
     sendLine(r),

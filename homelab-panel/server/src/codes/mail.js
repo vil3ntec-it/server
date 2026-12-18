@@ -66,33 +66,39 @@ export function openCodeMailer(settings = codeSettings()) {
  * «توی اعلانات کدی نباشد؛ روی ایمیل که کلیک کند، کد آن‌جا نشان داده شود.»
  * عنوانی که در تنظیمات `{code}` دارد، بی کد فرستاده می‌شود.
  */
-export function buildCodeMail({ to, code, name = '', app = '', appName, subject, minutes, settings = codeSettings() }) {
+export function buildCodeMail({ to, code, name = '', app = '', appName, subject, minutes, expiresAt, textOnly = false, settings = codeSettings() }) {
   const label = appName || settings.appName || 'مرکز فرمان';
   const key = app || label;
-  const styled = codeHtml({ app: key, code });
-  const built = styled ? null : otpEmail({ code, minutes, appName: label, name });
+  const styled = textOnly ? null : codeHtml({ app: key, code });
+  const built = textOnly || styled ? null : otpEmail({ code, minutes, appName: label, name });
   const custom = fill(String(subject || settings.subject || '').replace(/[:：\-–—]?\s*\{code\}\s*/g, ' '), { app: label })
     .replace(/\s+/g, ' ').trim();
   const line = (custom && custom !== 'کد ورود') ? custom : (titleOf(key) || `کد ورود ${label}`);
   const mins = Number(minutes) > 0 ? Math.round(Number(minutes)) : 10;
+  const deadline = Number.isFinite(expiresAt)
+    ? 'مهلت استفاده تا ' + new Date(expiresAt).toLocaleTimeString('fa-IR', {
+        timeZone: 'Asia/Kabul', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
+      }) + ' به وقت کابل است.'
+    : 'اعتبار کد ' + mins + ' دقیقه است.';
+  const lead = 'برای ادامه، کد پایین همین پیام را در برنامه‌ای وارد کنید که از آن درخواست داده‌اید. این کد فقط برای شماست. آن را به هیچ‌کس، حتی پشتیبانی، ندهید. اگر شما درخواست نکرده‌اید، این پیام را نادیده بگیرید.';
   return {
     from: settings.email.from,
     fromName: settings.email.fromName || brandOf(key) || label,
     to,
     subject: line,
-    text: `کدِ ورودِ شما در ادامه است.\n\n${code}\n\nاین کد ${mins} دقیقه اعتبار دارد و فقط یک بار کار می‌کند. اگر شما درخواستش نکرده‌اید، این ایمیل را نادیده بگیرید.`,
-    html: styled || built.html,
+    text: [line, lead, code, deadline].join('\n\n'),
+    ...(textOnly ? {} : { html: styled || built.html }),
   };
 }
 
 export async function sendCodeEmail({
-  to, code, name = '', app = '', appName, subject, minutes, settings = codeSettings(), mailer = null,
+  to, code, name = '', app = '', appName, subject, minutes, expiresAt, settings = codeSettings(), mailer = null,
 }) {
   if (!mailReady(settings)) {
     throw Object.assign(new Error('سرورِ ایمیل تنظیم نشده است'), { code: 'mail_not_configured' });
   }
 
-  const letter = buildCodeMail({ to, code, name, app, appName, subject, minutes, settings });
+  const letter = buildCodeMail({ to, code, name, app, appName, subject, minutes, expiresAt, textOnly: true, settings });
 
   // اتصالِ آماده داده‌اند؟ از همان برو. وگرنه یکی باز و بسته کن.
   const receipt = mailer

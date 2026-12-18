@@ -165,6 +165,9 @@ try {
   if (!token) throw new Error('ورودِ مدیر نشد');
 
   console.log('\n── پنج ایمیل، مثلِ همان تستی که خودتان زدید ──');
+  const blocked = await call('POST', '/api/app/auth/request-code', { app: 'mail-reject', email: [...BAD][0] });
+  check('SMTP rejection does not report a successful app send', blocked.status === 502 &&
+    blocked.body.sent === false && blocked.body.error === 'not_sent', JSON.stringify(blocked.body));
   const results = new Map();
   for (const email of [...GOOD, ...BAD]) {
     const r = await call('POST', '/api/codes-admin/send', { app: 'main', email, name: 'کاربر' });

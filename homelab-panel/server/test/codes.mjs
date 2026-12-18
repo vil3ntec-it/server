@@ -185,8 +185,8 @@ const uniqueCodes = new Set(
 );
 check('کدها تکراری نیستند', uniqueCodes.size > 480, `${uniqueCodes.size} یکتا`);
 
-const before = queueStatus();
-check('همه در صف نشسته‌اند', before.waiting >= 500, JSON.stringify(before));
+const depth = queueStatus();
+check('همه در صف نشسته‌اند', depth.waiting >= 500, JSON.stringify(depth));
 
 const sendStart = Date.now();
 await drainQueue();
@@ -214,32 +214,29 @@ const sample = decodeMail(delivered[0] || '');
 check('ایمیل، کد را در خودش دارد', /\d{6}/.test(sample), sample.slice(0, 200));
 check('عنوانِ ایمیل نوشته شده', /Subject:/i.test(delivered[0] || ''));
 
-console.log('\n── ربات: کدِ تازه بدونِ اینکه کسی بخواهد ──');
+check('SMTP delivers a single text part', delivered.every(m => /Content-Type: text\/plain/i.test(m) && !/multipart|Content-ID:|text\/html/i.test(m)));
 const pending = issueCode({ app: 'app-fuel', email: 'slow@example.com', force: true });
 await drainQueue();
-const firstCode = revealCode(liveRequest('app-fuel', 'slow@example.com'));
-// یک دقیقه عقب می‌بریم تا وقتش برسد
-db.prepare('UPDATE code_requests SET created_at = ? WHERE id = ?')
-  .run(Date.now() - 61_000, pending.id);
-
+const before = liveRequest('app-fuel', 'slow@example.com');
+const firstCode = revealCode(before);
+const ageSend = db.prepare('UPDATE code_requests SET sent_at = ? WHERE id = ?');
+ageSend.run(Date.now() - 61_000, pending.id);
 const swept = sweepAutoResend(codeSettings());
-check('ربات یک کدِ تازه ساخت', swept.made === 1, JSON.stringify(swept));
-const secondCode = revealCode(liveRequest('app-fuel', 'slow@example.com'));
-check('کدِ تازه با قبلی فرق دارد', secondCode && secondCode !== firstCode);
-check('کدِ قبلی باطل شد',
-  verifyCode({ app: 'app-fuel', email: 'slow@example.com', code: firstCode }).error === 'wrong_code');
-check('کدِ تازه کار می‌کند',
-  verifyCode({ app: 'app-fuel', email: 'slow@example.com', code: secondCode }).ok === true);
-
-// بارِ دوم نباید تکرار شود — سقفِ زنجیره یک است
-const pending2 = issueCode({ app: 'app-fuel', email: 'loop@example.com', force: true });
-db.prepare('UPDATE code_requests SET created_at = ? WHERE id = ?').run(Date.now() - 61_000, pending2.id);
-sweepAutoResend(codeSettings());
-const chained = liveRequest('app-fuel', 'loop@example.com');
-db.prepare('UPDATE code_requests SET created_at = ? WHERE id = ?').run(Date.now() - 61_000, chained.id);
-const third = sweepAutoResend(codeSettings());
-check('ربات تا بی‌نهایت تکرار نمی‌کند', third.made === 0, JSON.stringify(third));
-
+check('One repeat scheduled', swept.made === 1, JSON.stringify(swept));
+await drainQueue();
+const repeated = liveRequest('app-fuel', 'slow@example.com');
+check('Original code, deadline, attempt and quota retained', repeated.id === before.id &&
+  revealCode(repeated) === firstCode && repeated.expires_at === before.expires_at &&
+  repeated.tries === before.tries && (await import('../src/codes/store.js')).countForEmail(before.email, 0) === 1);
+ageSend.run(Date.now() - 61_000, pending.id);
+check('Repeat limit enforced', sweepAutoResend(codeSettings()).made === 0);
+check('First message remains valid', verifyCode({ app: before.app, email: before.email, code: firstCode }).ok);
+const stale = issueCode({ app: 'app-fuel', email: 'stale@example.com', force: true });
+db.prepare('UPDATE code_requests SET expires_at = ? WHERE id = ?').run(Date.now()-1, stale.id);
+const initial = delivered.length;
+await drainQueue();
+check('No expired email transmitted', delivered.length === initial &&
+  liveRequest('app-fuel', 'stale@example.com').send_state === 'failed');
 console.log('\n── تلاشِ ناموفق ──');
 issueCode({ app: 'app-fuel', email: 'guess@example.com', force: true });
 const real = revealCode(liveRequest('app-fuel', 'guess@example.com'));
@@ -277,6 +274,7 @@ check('برنامهٔ تازه کلید دارد — فقط هش روی دیسک
 check('کلید اجباری است', getApp('app-fuel').require_key === 1);
 
 smtp.close();
+db.close();
 await fsp.rm(tmp, { recursive: true, force: true });
 console.log(`\n${fail ? '❌' : '✅'} ${pass} سبز، ${fail} قرمز\n`);
 process.exit(fail ? 1 : 0);
