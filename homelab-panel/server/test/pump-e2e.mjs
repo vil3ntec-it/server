@@ -35,9 +35,10 @@ import net from 'node:net';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { mailText } from './lib-mail.mjs';
 import { ACCOUNT_PREFIXES } from '../src/api/account-proxy.js';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = import.meta.dirname;
 const candidates = [
   process.env.ACCOUNT_SERVER_DIR,
   process.env.HLP_ACCOUNT_DIR,
@@ -167,6 +168,13 @@ const codeFromMail = async () => {
   };
   const dig = (raw) => {
     const stripped = bodyOnly(raw);
+    // A single text/plain message wraps base64 at 76 columns. Decode the
+    // whole body before looking for the code, which can span two lines.
+    const headers = raw.split('\n\n', 1)[0];
+    if (/^Content-Type: text\/plain\b/im.test(headers) && /^Content-Transfer-Encoding: base64/im.test(headers)) {
+      const text = mailText(raw);
+      return /^([0-9]{6})\r?$/m.exec(text)?.[1] || '';
+    }
     const parts = [];
     for (const m of stripped.matchAll(/^([A-Za-z0-9+/=]{16,})$/gm)) {
       try { parts.push(Buffer.from(m[1], 'base64').toString('utf8')); } catch { /* base64 نبود */ }

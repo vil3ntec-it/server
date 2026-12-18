@@ -62,8 +62,7 @@ export function openCodeMailer(settings = codeSettings()) {
  * `otp.js` فقط وقتی است که فایلِ قالب پیدا نشود — ایمیل نرفتن بدتر از
  * ایمیلِ قدیمی است.
  *
- * ⛔ **کد نه در عنوان است، نه در خطِ پیش‌نمایش، نه در خطِ نخستِ متن**:
- * «توی اعلانات کدی نباشد؛ روی ایمیل که کلیک کند، کد آن‌جا نشان داده شود.»
+ * کد در متن ساده نزدیک به ابتدای پیام و در یک سطر جداست.
  * عنوانی که در تنظیمات `{code}` دارد، بی کد فرستاده می‌شود.
  */
 export function buildCodeMail({ to, code, name = '', app = '', appName, subject, minutes, expiresAt, textOnly = false, settings = codeSettings() }) {
@@ -86,7 +85,9 @@ export function buildCodeMail({ to, code, name = '', app = '', appName, subject,
     fromName: settings.email.fromName || brandOf(key) || label,
     to,
     subject: line,
-    text: [line, lead, code, deadline].join('\n\n'),
+    text: textOnly
+      ? [line + ' · Verification code', code, deadline, 'کد را فقط در همان برنامه وارد کنید. آن را به کسی ندهید.'].join('\n\n')
+      : [line, lead, code, deadline].join('\n\n'),
     ...(textOnly ? {} : { html: styled || built.html }),
   };
 }
