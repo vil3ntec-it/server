@@ -25,6 +25,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/account-server.yml'
+      - '.github/scripts/account-version.mjs'
 
 permissions:
   contents: write
@@ -41,6 +42,10 @@ jobs:
   bundle:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: vil3ntec-it/shop
@@ -74,21 +79,51 @@ jobs:
         working-directory: /tmp/shop/server
         run: npm install --omit=dev --no-audit --no-fund
 
+      - name: Read previous account release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, TAG, GH_TOKEN } = process.env;
+          const r = await fetch(GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY + '/releases/tags/' + TAG,
+            { headers: { Authorization: 'Bearer ' + GH_TOKEN } });
+          if (!r.ok && r.status !== 404) throw Error('Release lookup failed: ' + r.status);
+          const release = r.ok ? await r.json() : null;
+          fs.writeFileSync('/tmp/account-previous.json', JSON.stringify(release));
+          NODE
+
       - name: نسخه و ساختنِ بسته
         id: pack
         run: |
           set -euo pipefail
-          #  ⛔ نسخهٔ بسته = نسخهٔ shop + «ساعتِ کامیتِ main ِ shop» (UTC، YYYYMMDDHHMM)، مثلاً 2.14.5.202611120140.
-          #  تا ۱۴۰۵/۰۸/۲۲ فقط `package.json` بود و shop ماه‌ها روی 2.14.5 ماند ⇒ `newer()` ِ پنل هیچ بستهٔ تازه‌ای را
-          #  «تازه‌تر» نمی‌دید و هیچ دسته‌ای به سرورِ حسابِ مشتری نرسید (کلیدهای تازه هم در پنل نیامدند). همان کامیت ⇒
-          #  همان نسخه، پس اجرای شبانهٔ بی‌تغییر به‌روزرسانیِ بی‌دلیل نمی‌سازد. همین عدد در `package.json` ِ بسته
-          #  نوشته می‌شود تا پنل (`versionAt`) و `/api/health` همان را ببینند.
-          BASE=$(node -p "require('/tmp/shop/server/package.json').version")
-          STAMP=$(TZ=UTC git -C /tmp/shop log -1 --format=%cd --date=format-local:%Y%m%d%H%M)
-          case "$STAMP" in ''|*[!0-9]*) echo "::error::ساعتِ کامیتِ shop خوانده نشد: «$STAMP»"; exit 1 ;; esac
-          VER="$BASE.$STAMP"
-          node -e "const f='/tmp/shop/server/package.json';const p=require(f);p.version=process.argv[1];require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')" "$VER"
-          test "$(node -p "require('/tmp/shop/server/package.json').version")" = "$VER"
+          # شمارنده فقط با تغییر سورس سرور یا افزونهٔ همراه جلو می‌رود.
+          export TREE=$(git -C /tmp/shop rev-parse HEAD:server)
+          test -n "$TREE"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { nextVersion } from './.github/scripts/account-version.mjs';
+          const root = '/tmp/shop/server/';
+          const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const previous = read('/tmp/account-previous.json');
+          const version = previous?.name?.match(/(\d+(?:\.\d+)+)$/)?.[1];
+          if (previous && !version) throw Error('Missing previous account server version');
+          const hash = createHash('sha256').update(process.env.TREE);
+          const bot = root + 'bots/pump/index.js';
+          if (fs.existsSync(bot)) hash.update(fs.readFileSync(bot));
+          const fingerprint = hash.digest('hex');
+          const same = previous?.body?.includes('<!-- source:' + fingerprint + ' -->');
+          const pkg = read(root + 'package.json');
+          pkg.version = nextVersion(pkg.version, version, same);
+          const lock = read(root + 'package-lock.json');
+          lock.version = lock.packages[''].version = pkg.version;
+          for (const [name, obj] of [['package.json', pkg], ['package-lock.json', lock]]) {
+            fs.writeFileSync(root + name, JSON.stringify(obj, null, 2) + '\n');
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'fingerprint=' + fingerprint + '\n');
+          NODE
+          VER=$(node -p "require('/tmp/shop/server/package.json').version")
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
           #  پوشه‌های کاریِ سرورِ حساب هیچ‌وقت در بسته نمی‌روند: دیتابیس و
@@ -137,10 +172,12 @@ jobs:
           #  با «not a git repository» می‌افتاد — بسته هیچ‌وقت منتشر نمی‌شد.
           GH_REPO: ${{ github.repository }}
           VER: ${{ steps.pack.outputs.version }}
+          SOURCE: ${{ steps.pack.outputs.fingerprint }}
         run: |
           set -euo pipefail
           BODY=$(cat <<EOF
           ## سرورِ حساب — نسخهٔ $VER
+          <!-- source:$SOURCE -->
 
           بستهٔ **آمادهٔ اجرا** (سورس + \`node_modules\`) برای مرکز فرمان.
 
@@ -154,9 +191,9 @@ jobs:
           )
 
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --title "سرورِ حساب — $VER" --notes "$BODY" --prerelease
           else
-            gh release create "$TAG" --title "سرورِ حساب — $VER" --notes "$BODY" --prerelease
+            gh release create "$TAG" "$ASSET" --title "سرورِ حساب — $VER" --notes "$BODY" --prerelease
           fi
-          gh release upload "$TAG" "$ASSET" --clobber
           echo "منتشر شد: $VER"

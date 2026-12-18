@@ -158,13 +158,17 @@ console.log('\n── ۷) ⛔ ورک‌فلوی بسته خودش را نمی‌
   const wf = fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', '..', '.github', 'workflows', 'account-server.yml'), 'utf8');
   const code = wf.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
   check('⇒ هیچ «| grep -q»ی زیرِ pipefail نیست', !/\|\s*grep\s+-q/.test(code));
-  //  ۱۴۰۵/۰۸/۲۲: shop ماه‌ها روی 2.14.5 ماند ⇒ بستهٔ تازه هرگز «تازه‌تر» نبود و هیچ دسته‌ای به مشتری نرسید
-  check('⇒ نسخهٔ بسته = نسخهٔ shop + ساعتِ کامیت (UTC) و در package.json ِ بسته نوشته می‌شود',
-    /STAMP=\$\(TZ=UTC git -C \/tmp\/shop log -1 --format=%cd --date=format-local:%Y%m%d%H%M\)/.test(code)
-    && code.includes('VER="$BASE.$STAMP"') && /p\.version=process\.argv\[1\]/.test(code));
-  check('⇒ همان نسخهٔ shop با کامیتِ تازه «تازه‌تر» است و همان کامیت نه',
-    newer('2.14.5.202611120140', '2.14.5') && newer('2.14.5.202611120140', '2.14.5.202611111123')
-    && !newer('2.14.5.202611120140', '2.14.5.202611120140') && newer('2.14.6', '2.14.5.202611120140'));
+  const { nextVersion } = await import('../../../.github/scripts/account-version.mjs');
+  const first = nextVersion('2.14.6', '2.14.5.202612171414', false);
+  check('نسخهٔ کوتاه جای نسخهٔ تاریخ‌دار را می‌گیرد', first === '2.14.6' && newer(first, '2.14.5.202612171414'));
+  check('سورس یکسان همان نسخه را نگه می‌دارد', nextVersion('2.14.6', '2.14.7', true) === '2.14.7');
+  check('سورس تازه حتی بدون افزایش دستی قابل به‌روزرسانی است', nextVersion('2.14.6', '2.14.7', false) === '2.14.8');
+  check('نسخهٔ قدیم تاریخ‌دار عقب نمی‌رود', nextVersion('2.14.5', '2.14.5.202612171414', true) === '2.14.6');
+  check('نسخهٔ نخست و ارتقای بزرگ‌تر', nextVersion('2.14.6', null, false) === '2.14.6'
+    && nextVersion('2.15.0', '2.14.9', false) === '2.15.0');
+  assert.throws(() => nextVersion('invalid', '2.14.5', false));
+  check('شناسهٔ ساخت جدا از نسخه است', code.includes('nextVersion(pkg.version, version, same)')
+    && code.includes('HEAD:server') && code.includes('<!-- source:$SOURCE -->'));
   check('⇒ فهرستِ بسته اول در فایل نوشته می‌شود', /tar -tzf "\$ASSET" > /.test(code));
   check('⇒ و همان دو سنجه سرِ جایشان‌اند (node_modules و src/index.js)',
     code.includes("'^account-server/node_modules/'") && code.includes("'^account-server/src/index.js$'"));
