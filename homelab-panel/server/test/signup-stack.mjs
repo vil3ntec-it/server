@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { codeOf } from './lib-mail.mjs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,23 +30,6 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'signup-stack-'));
 const mailCodes = path.join(tmp, 'mail-codes.jsonl');
 const mailRaw = path.join(tmp, 'mail-raw');
 fs.mkdirSync(mailRaw);
-
-/** شش‌رقمیِ بدنهٔ نامه (سرآیندها گشته نمی‌شوند؛ بلوک‌های base64 باز می‌شوند). */
-function codeOf(raw) {
-  const at = raw.indexOf('\n\n');
-  const body = at < 0 ? raw : raw.slice(at + 2);
-  const parts = [];
-  for (const m of body.matchAll(/^([A-Za-z0-9+/=]{16,})$/gm)) {
-    try { parts.push(Buffer.from(m[1], 'base64').toString('utf8')); } catch { /* نه */ }
-  }
-  parts.push(body.replace(/=\r?\n/g, '').replace(/=3D/g, '='));
-  for (const text of parts) {
-    //  ⚠️ کد داخلِ خودِ نامه است، نه در پیش‌نمایشِ پنهان
-    const hit = /(?:^|[^A-Za-z0-9#])(\d{6})(?:[^A-Za-z0-9]|$)/.exec(text.replace(/<div style="display:none[^]*?<\/div>/, ''));
-    if (hit) return hit[1];
-  }
-  return '';
-}
 
 let n = 0;
 const smtp = net.createServer((sock) => {
