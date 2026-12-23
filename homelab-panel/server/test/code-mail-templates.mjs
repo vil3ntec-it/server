@@ -6,6 +6,7 @@
 //  پیش‌نمایش. بی شبکه: فقط خودِ نامه ساخته و سنجیده می‌شود.
 // ---------------------------------------------------------------------------
 import crypto from 'node:crypto';
+import { codeOf } from './lib-mail.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,6 +79,15 @@ if (fs.existsSync(sibling)) {
 
 //  ⛔ نامهٔ SMTPِ پنل تصویرها را درون‌خطی (cid) پیوست می‌کند
 const { buildMessage } = await import('../src/appauth/smtp.js');
+// 53 bytes plus CRLF puts the first two digits on the first 76-column line.
+const splitCode = buildMessage({
+  from: 'test@example.test', to: 'pump@example.test', subject: 'Other number 999999',
+  text: 'x'.repeat(53) + '\r\n201060\r\n',
+});
+check('کدِ شش‌رقمی روی مرز دو خط بدنه', codeOf(splitCode) === '201060');
+check('کد در صندوق آزمایشی با پایان خط لینوکس', codeOf(splitCode.replace(/\r\n/g, '\n')) === '201060');
+check('عدد عنوان و رنگ یا پیش‌نمایش مخفی کد نیستند',
+  codeOf('Subject: 123456\n\n<div style="display:none">654321</div><p style="color:#009900">ok</p>') === '');
 const letter = buildCodeMail({ to: 'a@b.com', code: '201060', app: 'pump', settings });
 const raw822 = buildMessage({ from: 'a@b.com', to: 'x@y.z', subject: letter.subject, text: letter.text, html: letter.html });
 check('نامه multipart/related است', raw822.includes('Content-Type: multipart/related; type="multipart/alternative"'));

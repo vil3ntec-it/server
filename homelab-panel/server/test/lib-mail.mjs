@@ -52,3 +52,14 @@ export function mailHtml(raw) {
   const at = text.search(/<!DOCTYPE html|<html/i);
   return at < 0 ? '' : text.slice(at);
 }
+
+/** شش‌رقمیِ بدنهٔ نامه (سرآیندها گشته نمی‌شوند؛ بلوک‌های base64 باز می‌شوند). */
+export function codeOf(raw) {
+  // Decode the whole MIME part, not individual 76-character base64 lines.
+  const text = mailText(raw).replace(/=\r?\n/g, '').replace(/=3D/g, '=')
+    .replace(/<div style="display:none[^]*?<\/div>/g, '');
+  const line = /^(\d{6})\r?$/m.exec(text);
+  if (line) return line[1];
+  // Older mail templates embed the code in a sentence or an HTML element.
+  return /(?:^|[^A-Za-z0-9#])(\d{6})(?:[^A-Za-z0-9]|$)/.exec(text)?.[1] || '';
+}
