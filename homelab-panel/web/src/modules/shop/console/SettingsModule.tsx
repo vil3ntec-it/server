@@ -44,6 +44,7 @@ import type { ModuleProps } from './contract';
 import AdminWebCard from './AdminWebCard';
 import FlagsCard from './FlagsCard';
 import PushCard from './PushCard';
+import ProfileLinksCard from './ProfileLinksCard';
 import HolidaysCard from './HolidaysCard';
 import SynonymsCard from './SynonymsCard';
 
@@ -180,6 +181,7 @@ export default function SettingsModule({ params, owner }: ModuleProps) {
           'د ترمیم لپاره برخه بنده کړئ. د نوو بلونو QR لپاره د بل دوهمه بڼه فعاله کړئ.',
         )}</p>}
       />
+      <ProfileLinksCard />
       <BusinessCatalogCard />
       <FlagsCard />
       <FlagHistoryCard />

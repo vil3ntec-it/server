@@ -42,6 +42,10 @@ const fake = http.createServer((req, res) => {
     }
     let m;
     // ── رباتِ مالک: حساب‌ها، اشتراک‌ها، پلن‌ها ──
+    if (p === '/api/admin/pump/vip-codes' && req.method === 'POST') {
+      (acct.vip ||= []).push(JSON.parse(raw));
+      return j(201, { code: '023456' });
+    }
     const st = () => ({ id: 'st1', code: 'P-100', name: 'پمپ یعقوبی', owner_name: 'احمد', owner_email: 'ahmad@x.af', owner_phone: '0700', subscription_id: 'sub1', plan: 'pro', sub_status: acct.status, ends_at: acct.endsAt });
     if (p === '/api/admin/pump/stations' && req.method === 'GET') {
       const q = String(u.searchParams.get('q') || '').toLowerCase();
@@ -128,13 +132,15 @@ const pushUpdate = (message) => updates.push({ update_id: nextUpdate++, message 
 // ── پنل ──
 const PORT = 4900 + Math.floor(Math.random() * 60);
 const BASE = `http://127.0.0.1:${PORT}`;
-const start = () => spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, '..', 'src', 'index.js')], {
+const start = () => spawn(process.execPath, ['--disable-warning=ExperimentalWarning',
+  ...(process.platform === 'win32' ? ['--import', 'data:text/javascript,' + encodeURIComponent("process.on('message', m => { if (m === 'stop') process.emit('SIGTERM'); })")] : []),
+  path.join(import.meta.dirname, '..', 'src', 'index.js')], {
   env: { ...process.env, HLP_PORT: String(PORT), HLP_SITESYNC_PORT: String(PORT + 1), HLP_HOST: '127.0.0.1',
     HLP_DATA_DIR: path.join(tmp, 'data'), HLP_SITES_ROOT: path.join(tmp, 'sites'), HLP_TUNNEL: '0', HLP_AI_ENABLED: '0',
     HLP_ACCOUNT_AUTOSTART: '0', HLP_PUMP_MIRROR: '0', HLP_SITE_MIRROR: '0',
     HLP_ACCOUNT_API: `http://127.0.0.1:${fake.address().port}`, HLP_ACCOUNT_ADMIN_USER: 'boss', HLP_ACCOUNT_ADMIN_PASSWORD: 'top-secret',
     HLP_TG_WATCH_MS: '0', HLP_TG_LONGPOLL: '0', HLP_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}` },
-  stdio: ['ignore', 'pipe', 'pipe'],
+  stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
 });
 let child = start();
 let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d));
@@ -188,7 +194,7 @@ try {
   r = await run();
   const fresh = tgSent.slice(before).filter((x) => !x.reply_to_message_id && !/کنترول سنتر روشن است/.test(x.text || ''));
   const beatIdx = tgSent.findIndex((x) => /🟢 کنترول سنتر روشن است/.test(x.text || ''));
-  check('🟢 پیامِ «روشن است» فرستاده و سنجاق شد (بی زنگ)', beatIdx >= 0 && tgPins.includes(1000 + beatIdx + 1) && tgSent[beatIdx].disable_notification === true, JSON.stringify(tgPins));
+  check('شروع بی‌صدا', beatIdx < 0 && tgPins.length === 0);
   check('پیامِ «دوباره روشن شد» بارِ اول نمی‌آید', !tgSent.some((x) => /دوباره روشن شد/.test(x.text || '')));
   check('دو پیامِ تازه به تلگرام رفت', fresh.length === 2, JSON.stringify(r.body) + ' ' + JSON.stringify(fresh));
   check('پیامِ قدیمی (پیش از روشن شدن) نرفت', !tgSent.some((x) => /پیامِ قدیمی/.test(x.text)));
@@ -265,6 +271,17 @@ try {
   check('جست‌وجو با ایمیل ⇒ کارتِ حساب', /پمپ یعقوبی/.test(card?.text || '') && /احمد/.test(card.text) && /۳ روز مانده/.test(card.text), card?.text);
   check('شناسهٔ حساب در دکمه نیست', !JSON.stringify(card?.reply_markup || {}).includes('st1') && !JSON.stringify(card?.reply_markup || {}).includes('sub1'));
   const before5 = Date.now();
+  press(btnOf(/کد شش‌رقمی اشتراک/)); await run();
+  press(btnOf(/^۳۰ روز$/)); await run();
+  const issue = btnOf(/بله، انجام بده/);
+  check('بدون تأیید کد صادر نمی‌شود', !acct.vip && /۳۰ روز/.test(tgSent.at(-1)?.text));
+  press(issue, 9876543); await run();
+  check('صدور کد برای غریبه ممنوع', !acct.vip);
+  press(issue); await run();
+  check('کد اشتراک فقط برای همان مشتری در خصوصی', acct.vip?.[0]?.stationId === 'st1' && acct.vip[0].days === 30 &&
+    tgSent.some(x => x.protect_content && String(x.chat_id) === String(OWNER) && /023456/.test(x.text)));
+  press(issue); await run();
+  check('صدور فقط یک بار', acct.vip?.length === 1);
   press(btnOf(/➕ ۳ ماه/));
   await run();
   check('دکمهٔ تمدید فقط تأیید می‌خواهد', acct.grants.length === 0 && /۳ ماه به این اشتراک/.test(tgSent.at(-1)?.text || ''), tgSent.at(-1)?.text);
@@ -397,10 +414,9 @@ try {
   check('ساعتِ آرام برای این سنجه خاموش', r.status === 200 && r.body?.settings?.quiet === false, JSON.stringify(r.body));
 
   console.log('\n── ۸) چراغِ قرمز هنگامِ خاموش شدن ──');
-  child.kill('SIGTERM');
-  for (let i = 0; i < 40 && !tgEdits.some((e) => /🔴/.test(e.text || '')); i++) await wait(100);
-  const red = tgEdits.find((e) => /🔴/.test(e.text || ''));
-  check('خاموش شدن ⇒ همان پیامِ سنجاق‌شده 🔴 شد', !!red && red.message_id === 1000 + tgSent.findIndex((x) => /🟢 کنترول سنتر روشن است/.test(x.text || '')) + 1, JSON.stringify(red));
+  if (process.platform === 'win32') child.send('stop'); else child.kill('SIGTERM');
+  for (let i = 0; i < 40 && !tgSent.some(e => /مرکز فرمان در حال خاموش/.test(e.text || '')); i++) await wait(100);
+  check('یک پیام خاموشی', tgSent.filter(e => /مرکز فرمان در حال خاموش/.test(e.text || '') && !e.disable_notification).length === 1);
   await new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
   child = start();
   child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d));
@@ -408,8 +424,7 @@ try {
   token = (await call('POST', '/api/auth/login', { username: 'admin', password: 'Support-1405-new' })).body?.token;
   await run();
   const back = tgSent.find((x) => /دوباره روشن شد/.test(x.text || ''));
-  check('روشن شدنِ دوباره ⇒ «🟢 دوباره روشن شد» با مدتِ خاموشی، با زنگ', !!back && /خاموش بود/.test(back.text) && !back.disable_notification, JSON.stringify(back));
-  check('و پیامِ سنجاق‌شدهٔ تازهٔ 🟢', tgPins.length >= 2);
+  check('راه‌اندازی دوباره بی‌صدا', !back && !tgPins.length);
 
   console.log('\n── ۹) chat idِ غلط ذخیره شده (مثلاً 123456789) ⇒ «پیدا کردن» باز هم پیدا می‌کند ──');
   await call('PUT', '/api/support-telegram', { chatId: '123456789', enabled: true });

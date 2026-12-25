@@ -174,7 +174,8 @@ try {
   await step('/start');
   check('/start راهنما با منو', /رباتِ کنترول سنتر/.test(lastText()) && !!msgs().at(-1).body.reply_markup?.keyboard);
   await step('📊 گزارش');
-  check('دکمهٔ «📊 گزارش» از منو', /گزارشِ کنترول سنتر/.test(lastText()) && /حسابِ تازه/.test(lastText()), lastText());
+  const graphic = sent.findLast(x => x.method === 'sendPhoto');
+  check('گزارش تصویری', graphic?.body.multipart?.includes('image/png') && graphic.body.multipart.includes('PNG'));
   await step('/nothing');
   check('دستورِ ناشناخته ⇒ راهنما، نه جست‌وجو', /نمی‌شناسم/.test(lastText()));
 
@@ -184,7 +185,7 @@ try {
   threads.set('th2', { id: 'th2', app: 'shop', who: 'کریم', shopName: 'دکان کریم', shopId: 'sh1', status: 'open', lastSender: 'user', unreadAdmin: 1, updatedAt: t1, messages: [{ id: 'u2', sender: 'user', body: 'سلام، کمک', kind: 'text', createdAt: t1 }] });
   await wait(20);
   await run();
-  const photo = sent.find((x) => x.method === 'sendPhoto');
+  const photo = sent.find((x) => x.method === 'sendPhoto' && x.body.multipart?.includes('image/jpeg'));
   const cap = photo ? Buffer.from(photo.body.multipart, 'latin1').toString('utf8') : '';
   check('عکسِ کاربر خودش با sendPhoto آمد (با نامِ پمپ و متن)', !!photo && cap.includes('پمپ یعقوبی') && cap.includes('این خطا را می‌دهد') && cap.includes('filename="image.jpg"'), photo ? cap.slice(0, 300) : JSON.stringify(sent.map((x) => x.method)));
   check('رسانه از سرورِ حساب گرفته و همان‌جا پاک شد (کشِ پنل دارد)', !media.has('md1'));
@@ -269,12 +270,12 @@ try {
   console.log('\n── ۱۰) هشدارِ سرورِ حساب، و دورِ بی‌سرورِ حساب نمی‌افتد ──');
   cloudDown = true;
   for (let i = 0; i < 3; i++) { await run(); await wait(5); }
-  check('۳ دور بی‌جواب ⇒ 🚨 سرورِ حساب', msgs().some((x) => /🚨 سرورِ حساب جواب نمی‌دهد/.test(x.body.text || '')));
+  check('سه تلاش ناموفق', msgs().filter(x => /🔴 سرور حساب/.test(x.body.text || '')).length === 1);
   r = await run();
   check('کار با سرورِ حسابِ خاموش هم «ok» می‌ماند', r.body.status === 'ok', JSON.stringify(r.body).slice(0, 200));
   cloudDown = false;
   await run();
-  check('برگشت ⇒ 🟢', /سرورِ حساب برگشت/.test(lastText()), lastText());
+  check('بازگشت بی‌صدا و بدون تکرار', !/برگشت/.test(lastText()) && msgs().filter(x => /🔴 سرور حساب/.test(x.body.text || '')).length === 1);
 
   console.log('\n── ۱۱) 🛠 منوی سرور ──');
   const kb = () => (msgs().at(-1)?.body.reply_markup?.keyboard || []).flat().map((x) => x.text);
@@ -395,13 +396,13 @@ try {
   check('کد ساخته شد', r.status === 200 || r.status === 201 || r.body.ok, r.status + JSON.stringify(r.body).slice(0, 200));
   await wait(2600); await run();
   const codesTopic = topicsMade.find((x) => /کدهای شش‌رقمی/.test(x.name));
-  const codeMsg = inGroup().find((x) => /karim@example\.af/.test(x.body.text || ''));
+  const codeMsg = inGroup().find((x) => /ka•••@example\.af/.test(x.body.text || ''));
   check('اعلان کد ورود در تاپیک درست می‌آید و کد مشتری پوشیده می‌ماند',
     !!codesTopic && !!codeMsg && codeMsg.body.message_thread_id === codesTopic.id &&
     codeMsg.body.text.includes('••••••') && !/\d{6}/.test(codeMsg.body.text) && codeMsg.body.parse_mode === 'HTML');
   check('و حالِ ارسالِ ایمیل در همان پیام', /(ایمیل|لاگ)/.test(codeMsg?.body.text || ''), codeMsg?.body.text);
   await wait(2600); await run();
-  check('همان کد دو بار نمی‌آید', inGroup().filter((x) => /karim@example\.af/.test(x.body.text || '')).length === 1);
+  check('همان کد دو بار نمی‌آید', inGroup().filter((x) => /ka•••@example\.af/.test(x.body.text || '')).length === 1);
 
   console.log('\n── ۱۵) عضوِ سوم ⇒ صندوق می‌ایستد ──');
   memberCount = 3;

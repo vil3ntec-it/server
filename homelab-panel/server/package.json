@@ -1,6 +1,6 @@
 {
   "name": "homelab-panel-server",
-  "version": "1.53.5",
+  "version": "1.53.6",
   "private": true,
   "description": "Backend of the home server management panel (Express + Socket.IO + SQLite)",
   "type": "module",
@@ -139,6 +139,7 @@
     "test:selfheal": "node test/selfheal.mjs"
   },
   "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "qrcode": "^1.5.4",

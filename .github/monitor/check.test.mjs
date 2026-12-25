@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { inspect } from './check.mjs';
+const pause = async () => {};
+let alerts = 0;
+const check = (prev, ...probes) => inspect(prev, async () => probes.shift(), async () => { alerts++; }, pause);
+assert.equal(await check('', true), 'up');
+assert.equal(await check('up', false, false, true), 'up');
+assert.equal(alerts, 0);
+assert.equal(await check('up', false, false, false), 'down');
+assert.equal(await check('down', false, false, false), 'down');
+assert.equal(alerts, 1);
+assert.equal(await check('down', true), 'up');
+assert.equal(alerts, 1);
+await assert.rejects(inspect('up', async () => false, async () => { throw Error('delivery failed'); }, pause));
+assert.equal(await check('up', false, false, false), 'down');
+assert.equal(alerts, 2);

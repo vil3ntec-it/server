@@ -77,6 +77,11 @@ const saveState = (s) => setSetting(STATE, { ...s, map: s.map.slice(-MAP_MAX) })
 
 export async function tg(tok, method, body = {}, timeoutMs = 15000) {
   if (!validToken(tok)) throw new Error('توکنِ ربات درست نیست (شکلِ 123456:ABC… از BotFather)');
+  if (method === 'sendMessage' && body.reportImage) {
+    const { reportImage, text, disable_web_page_preview, ...fields } = body;
+    return tgFile(tok, 'sendPhoto', { ...fields, caption: text.slice(0, 240) },
+      { field: 'photo', name: 'karmod.png', data: reportImage, type: 'image/png' });
+  }
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
@@ -426,7 +431,6 @@ async function syncInner({ log = () => {} } = {}) {
   const tok = token();
   if (!c.enabled) return { skipped: 'disabled' };
   if (!tok || !c.chatId) return { skipped: 'not_configured' };
-  // 🟢/🔴 پیامِ سنجاق‌شدهٔ «سرور روشن است» (telegram-heartbeat.js)
   await beat(tg, tok, c.chatId).catch((e) => log(`چراغِ تلگرام: ${e.message}`));
   // پیشنهادِ دستورها («/») فقط در گفت‌وگوی مالک — یک بار برای هر ربات/گفت‌وگو در هر اجرا
   if (commandsFor !== `${tok}|${c.chatId}`) {
