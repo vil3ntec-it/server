@@ -84,6 +84,10 @@ for (const [p, want] of [
   ['/portal/portal.js', true],
   ['/portal/portal.css', true],
   ['/portal-private', false],
+  ['/market', true],
+  ['/market/?lang=fa', true],
+  ['/market/market.js', true],
+  ['/market-private', false],
   ['/legal-private', false],
 ]) {
   check(`${p} ⇒ ${want ? 'سرورِ حساب' : 'همین سرور'}`, accountRoute(p) === want);
@@ -124,7 +128,7 @@ const fake = http.createServer((req, res) => {
       res.setHeader('cache-control', 'no-store');
       return res.end('<script src="/r/receipt.js"></script>');
     }
-    if (['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css'].includes(p)) return res.end('public-page');
+    if (['/market', '/market/', '/market/market.js', '/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css'].includes(p)) return res.end('public-page');
     if (p === '/r/receipt.js' || p === '/kit/kit.css' || p === '/store/shop-qr') return res.end('asset');
     if (p === '/api/me/backups') return res.end(JSON.stringify({ ok: true, bytes: body.length }));
     res.statusCode = 404;
@@ -174,7 +178,7 @@ try {
 
   console.log('\n── از راهِ پورتِ عمومی (همان چیزی که تونل می‌بیند) ──');
 
-  for (const p of ['/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css']) {
+  for (const p of ['/market', '/market/', '/market/market.js', '/legal/privacy', '/portal/', '/portal/portal.js', '/portal/portal.css']) {
     const result = await hit(PUBLIC, p);
     check(p + ' public GET', result.status === 200 && result.text === 'public-page');
     const head = await hit(PUBLIC, p, { method: 'HEAD' });
