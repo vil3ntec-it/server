@@ -61,30 +61,41 @@ export function settingsMessage() {
   };
 }
 
-export async function reportText(only = null) {
+export async function reportCard(only = null, image = true) {
   const now = Date.now();
-  const lines = only ? [] : ['📊 گزارشِ کنترول سنتر', ''];
-  try {
-    const w = await waiting(only ? { app: only } : {});
-    lines.push(w.length ? `📬 ${fa(w.length)} گفت‌وگو منتظرِ جوابِ شماست` : '📭 گفت‌وگوی بی‌جواب نیست');
-  } catch { lines.push('📬 گفت‌وگوها: ⚠️ خوانده نشد'); }
-  let soon = 0; let fresh = 0; let bad = false;
+  let pending = null;
+  try { pending = (await waiting(only ? { app: only } : {})).length; } catch {}
+  let ending = 0, recent = 0, active = 0, codes = 0;
+  let limited = false;
   for (const app of only ? [only] : ['pump', 'shop']) {
     try {
       const all = await search(app, '', 200);
-      soon += all.filter((a) => ['active', 'trial'].includes(a.status) && a.endsAt && a.endsAt <= now + 7 * DAY).length;
-      fresh += all.filter((a) => a.createdAt && now - a.createdAt < DAY).length;
-    } catch { bad = true; }
+      limited ||= all.length >= 200;
+      if (active != null) {
+        const paid = all.filter(a => ['active', 'trial'].includes(a.status) && (!a.endsAt || a.endsAt > now));
+        active += paid.length;
+        ending += paid.filter(a => a.endsAt && a.endsAt <= now + 7 * DAY).length;
+        recent += all.filter(a => a.createdAt && now >= a.createdAt && now - a.createdAt < DAY).length;
+      }
+    } catch { active = ending = recent = null; }
+    try {
+      const out = await cloudRaw('GET', app === 'pump' ? '/api/admin/pump/vip-codes' : '/api/admin/vip-codes', { query: { limit: 300 } });
+      if (!Array.isArray(out.codes)) throw new Error('unavailable');
+      limited ||= out.codes.length >= 300;
+      if (codes != null) codes += out.codes.filter(c => c.status === 'active' && (!c.expiresAt || c.expiresAt > now)).length;
+    } catch { codes = null; }
   }
-  lines.push(`⏳ ${fa(soon)} اشتراک تا ۷ روزِ دیگر تمام می‌شود${soon ? ' (‎/expiring‎)' : ''}`);
-  lines.push(`🆕 ${fa(fresh)} حسابِ تازه در ۲۴ ساعتِ گذشته${bad ? ' (⚠️ سرورِ حساب کامل جواب نداد)' : ''}`);
-  if (only) return lines.join('\n');
-  const sites = listSitesRaw();
-  const down = sites.filter((s) => !isRunning(s.slug));
-  lines.push(`🌐 سایت‌ها: ${fa(sites.length - down.length)} روشن از ${fa(sites.length)}${down.length ? ` — خاموش: ${down.map((s) => s.name).join('، ')}` : ''}`);
-  lines.push('', await statusText());
-  return lines.join('\n').slice(0, 4000);
+  const sites = listSitesRaw().filter(s => !isRunning(s.slug)).length;
+  const count = n => n == null ? '—' : fa(n);
+  const text = (only ? '' : '📊 گزارشِ کنترول سنتر\n') + count(pending) + ' پیام منتظر · ' + count(ending) +
+    ' اشتراک رو به پایان · ' + count(recent) + ' حسابِ تازه' + (limited ? '\nنمونه از آخرین رکوردها' : '');
+  if (!image) return { text };
+  try {
+    const { reportPng } = await import('./telegram-graphic.js');
+    return { text: limited ? 'گزارش از آخرین رکوردها' : 'گزارش امروز', reportImage: reportPng({ only, pending, ending, recent, active, codes, sites, now }) };
+  } catch { return { text }; }
 }
+export async function reportText(only = null) { return (await reportCard(only, false)).text; }
 
 function load() { const s = getSetting(STATE, null); return s && typeof s === 'object' ? s : {}; }
 
@@ -114,14 +125,14 @@ export async function watch(tg, tok, chatId, log = () => {}) {
     // 🗄 سرورِ حساب — سه دورِ پشتِ هم بی‌جواب ⇒ بحرانی (یک بار؛ یادآوری فقط پس از مهلت)
     try {
       await cloudRaw('GET', '/api/admin/support/threads', { query: { limit: 1 } });
-      if (s.cloudDownAt) owner.resolve('cloud', { text: `🟢 سرورِ حساب برگشت (حدودِ ${fa(Math.max(1, Math.round((now - s.cloudDownAt) / 60e3)))} دقیقه بی‌جواب بود).` });
+      if (s.cloudDownAt) owner.resolve('cloud', { silent: true });
       s.cloudFails = 0; s.cloudDownAt = 0;
     } catch (e) {
       s.cloudFails = (Number(s.cloudFails) || 0) + 1;
       if (s.cloudFails === 3) s.cloudDownAt = now;
-      if (s.cloudFails >= 3) {
+      if (s.cloudFails === 3) {
         owner.report({ type: 'cloud_down', key: 'cloud', severity: 'critical', title: 'سرورِ حساب جواب نمی‌دهد',
-          text: `🚨 سرورِ حساب جواب نمی‌دهد — برنامه‌های پمپ و فروشگاه نمی‌توانند وارد شوند یا همگام شوند.\n${String(e.message).slice(0, 200)}` });
+          text: '🔴 سرور حساب سه بار پاسخ نداد.' });
       }
     }
     // 🌐 سایت‌ها: فقط سایتی که روشن بود و خاموش شد (دو دورِ پشتِ هم)
@@ -130,14 +141,14 @@ export async function watch(tg, tok, chatId, log = () => {}) {
       const on = isRunning(site.slug);
       const st = s.sites[site.slug] || { on, off: 0, told: false };
       if (on) {
-        if (st.told) owner.resolve(`site:${site.slug}`, { text: `🟢 سایتِ «${site.name}» دوباره روشن است.` });
+        if (st.told) owner.resolve(`site:${site.slug}`, { silent: true });
         s.sites[site.slug] = { on: true, off: 0, told: false };
         continue;
       }
       if (!st.on && !st.off) { s.sites[site.slug] = st; continue; } // از اول خاموش بوده
       st.off = (Number(st.off) || 0) + 1;
       st.on = false;
-      if (st.off >= 2) {
+      if (st.off >= 2 && !st.told) {
         st.told = true;
         owner.report({ type: 'site_down', key: `site:${site.slug}`, severity: 'warn', title: `سایتِ «${site.name}» خاموش شد`,
           text: `🚨 سایتِ «${site.name}» خاموش شد.`, extra: { reply_markup: { inline_keyboard: [[btn('▶ روشن کن', { k: 'site', id: site.id, op: 'start' })]] } } });
@@ -155,5 +166,5 @@ export async function watch(tg, tok, chatId, log = () => {}) {
   if (out.failed) log('هشدارِ تلگرام: تلگرام نرسید — دورِ بعد دوباره');
 
   // 📊 گزارش + 📋 خلاصهٔ روزانه — یک پیام در روز، از ساعتِ برگزیده (به وقتِ کابل) به بعد
-  await owner.maybeDigest(send, { report: p.report ? () => reportText() : null }).catch((e) => log(`خلاصهٔ روزانه: ${e.message}`));
+  await owner.maybeDigest(send, { report: p.report ? () => reportCard() : null }).catch((e) => log(`خلاصهٔ روزانه: ${e.message}`));
 }

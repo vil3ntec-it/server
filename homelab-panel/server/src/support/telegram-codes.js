@@ -38,11 +38,11 @@ function stateLine(r) {
   }[r.status] || `⏱ معتبر تا ${time(r.expiresAt)}`;
 }
 export function codeText(r) {
-  const code = r.code && r.status === 'live' ? `<code>${esc(r.code)}</code>` : '••••••';
+  const code = '••••••';
   return [
-    `🔐 ${code}${r.status === 'live' && !r.code ? ' · کد پنهان است' : ''}`,
+    `🔐 ${code}${r.status === 'live' ? ' · کد پنهان است' : ''}`,
     `${esc(r.appName || r.app || '—')}${r.purpose ? ` · ${esc(r.purpose)}` : ''}`,
-    `✉️ ${esc(r.email || r.emailMasked || '—')}`,
+    `✉️ ${esc(r.emailMasked || r.email || '—')}`,
     sendLine(r),
     stateLine(r),
   ].join('\n');
@@ -57,7 +57,7 @@ export async function syncCodes(tg, tok, privateChat, { enabled = true, log = ()
   const since = Number(st.since) || Date.now();
   const seen = st.seen && typeof st.seen === 'object' ? st.seen : {};
   let out;
-  try { out = await liveCodes({ limit: 40, reveal: true, actor: 'telegram' }); } catch (e) { log(`کدها: ${e.message}`); return 0; }
+  try { out = await liveCodes({ limit: 40, reveal: false, actor: 'telegram' }); } catch (e) { log(`کدها: ${e.message}`); return 0; }
   let n = 0;
   for (const r of [...(out.items || [])].reverse()) {
     const key = `${r.source || 'panel'}:${r.id}`;

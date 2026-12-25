@@ -1,0 +1,35 @@
+name: KARMOD availability
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: karmod-availability
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main' && vars.KARMOD_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/monitor
+      - uses: actions/cache/restore@v4
+        with:
+          path: .availability
+          key: karmod-availability-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: karmod-availability-
+      - id: check
+        run: node .github/monitor/check.mjs
+        env:
+          KARMOD_MONITOR_TOKEN: ${{ secrets.KARMOD_MONITOR_TOKEN }}
+          KARMOD_MONITOR_CHAT: ${{ secrets.KARMOD_MONITOR_CHAT }}
+      - uses: actions/cache/save@v4
+        if: steps.check.outputs.changed == 'yes'
+        with:
+          path: .availability
+          key: karmod-availability-${{ github.run_id }}-${{ github.run_attempt }}

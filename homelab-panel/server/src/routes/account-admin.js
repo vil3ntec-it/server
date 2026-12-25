@@ -943,6 +943,18 @@ router.get('/grant-targets', guard(async (req, res) => {
  */
 const CONFIG_KEYS = ['pump_trial_days', 'trial_days'];
 
+router.get('/profile-links', guard(async (req, res) => {
+  const { links } = await cloudRaw('GET', '/api/admin/profile-links');
+  res.json({ links });
+}));
+
+router.put('/profile-links', adminOnly, guard(async (req, res) => {
+  const { links } = await cloudRaw('PUT', '/api/admin/profile-links', { body: { links: req.body?.links } });
+  audit({ actor: actorOf(req), action: 'account.profile_links.update', entity: 'app_config',
+    detail: { networks: Object.keys(links) } });
+  res.json({ links });
+}));
+
 router.get('/account-config', guard(async (req, res) => {
   //  ⚠️ **از `‎/api/admin/plans‎` خوانده می‌شود، نه از مسیرِ `config`.**
   //  سرورِ حساب برای `config` فقط `PATCH` دارد و هیچ `GET`ی؛ تنظیمات را

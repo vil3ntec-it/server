@@ -349,7 +349,7 @@ function promoteWaiting(now, s) {
  * مشکل برطرف شد. «✅ برطرف شد» فقط یک بار، و فقط اگر خودِ مشکل به مالک رسیده بود.
  * مشکلی که هنوز در صف بود (پیش از رفتن درست شد) اصلاً نمی‌رود.
  */
-export function resolve(key, { text = null, now = Date.now() } = {}) {
+export function resolve(key, { text = null, silent = false, now = Date.now() } = {}) {
   return safe(() => {
     const k = clip(key, 200);
     const st = getState(k);
@@ -357,7 +357,7 @@ export function resolve(key, { text = null, now = Date.now() } = {}) {
     const s = settings();
     const dropped = Number(q("UPDATE owner_alerts SET decision = 'dropped' WHERE key = ? AND decision IN ('pending', 'waiting') AND phase IN ('problem', 'reminder')").run(k).changes) || 0;
     const told = st.notified && !dropped;
-    const decision = told ? decide({ type: st.type, severity: st.severity, phase: 'recovery', now, s }) : 'panel';
+    const decision = told && !silent ? decide({ type: st.type, severity: st.severity, phase: 'recovery', now, s }) : 'panel';
     const mins = Math.max(1, Math.round((now - (st.since || now)) / 60e3));
     const body = text ? String(text) : `✅ برطرف شد: ${st.title} (حدودِ ${mins < 60 ? `${fa(mins)} دقیقه` : `${fa(Math.round(mins / 60))} ساعت`})`;
     const id = record({ at: now, type: st.type, key: k, severity: st.severity, phase: 'recovery', title: st.title, body, decision });
@@ -505,9 +505,10 @@ export async function maybeDigest(send, { now = Date.now(), report = null } = {}
   const head = report ? await report().catch(() => null) : null;
   setSetting(STATE_KEY, { ...st, digestDay: c.day });
   if (!head && d.quiet) { setSetting(STATE_KEY, { ...st, digestDay: c.day, lastDigestAt: now }); return { sent: false, quiet: true }; }
-  const text = [head, d.text].filter(Boolean).join('\n\n').slice(0, 4000);
+  const card = head && typeof head === 'object' ? head : null;
+  const text = card ? card.text : [head, d.text].filter(Boolean).join('\n\n').slice(0, 4000);
   try {
-    await send(text, { disable_notification: true });
+    await send(text, { disable_notification: true, ...(card?.reportImage ? { reportImage: card.reportImage } : {}) });
   } catch (e) {
     setSetting(STATE_KEY, st); // دورِ بعد دوباره
     throw e;

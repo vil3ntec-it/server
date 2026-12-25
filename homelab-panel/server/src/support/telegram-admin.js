@@ -26,7 +26,7 @@ import { isRunning, startSite, stopSite, restartSite } from '../sites/process.js
 import { grantSubscription, extendSubscription, setSubscriptionStatus, createOfflineCode, createShortCode, revokeOfflineCode } from '../routes/account-admin.js';
 import { tgFile } from './telegram.js';
 import * as inbox from './telegram-inbox.js';
-import { settingsMessage, reportText, setPrefs } from './telegram-watch.js';
+import { settingsMessage, reportText, reportCard, setPrefs } from './telegram-watch.js';
 import { serverMenu, serverPage, needsConfirm, confirmServer, runServer } from './telegram-server.js';
 import * as menus from './telegram-menus.js';
 import * as topics from './telegram-topics.js';
@@ -111,6 +111,7 @@ function cardText(a) {
 
 function cardKeys(a) {
   const ref = { app: a.app, tenantId: a.tenantId };
+  const name = String(a.name || a.tenantId).slice(0, 60);
   const rows = [];
   if (a.subscriptionId && ['active', 'trial', 'suspended', 'expired'].includes(a.status)) {
     rows.push([1, 3, 12].map((n) => btn(`➕ ${fa(n)} ماه`, { k: 'extend', ...ref, subId: a.subscriptionId, amount: n, unit: 'month' })));
@@ -122,6 +123,7 @@ function cardKeys(a) {
     ]);
   }
   rows.push([btn('🎁 اشتراکِ تازه با پلن', { k: 'plans', ...ref }), btn('🔄 تازه کن', { k: 'card', ...ref })]);
+  rows.push([btn('🔢 کد شش‌رقمی اشتراک', { k: 'vipDays', ...ref, name })]);
   return { inline_keyboard: rows };
 }
 
@@ -346,7 +348,7 @@ async function handleKey(key, send) {
     case 'gift': setWiz({ step: 'account', computer: '', gift: true }); await send({ text: GIFT_START }); return true;
     case 'codes': await send(await codesMessage()); return true;
     case 'broadcast': await send(key.app ? inbox.broadcastTargets(key.app) : inbox.broadcastStart()); return true;
-    case 'report': await send({ text: await reportText(key.app || null) }); return true;
+    case 'report': await send(await reportCard(key.app || null)); return true;
     case 'settings': await send(settingsMessage()); return true;
     case 'status': await send({ text: await statusText() }); return true;
     case 'sv': await send(await serverPage(key.p)); return true;
@@ -407,13 +409,14 @@ export async function handleCommand(tg, tok, chatId, m) {
 }
 
 // ── دکمه‌ها ────────────────────────────────────────────────────────────
-const CONFIRM = new Set(['extend', 'status', 'grant', 'site', 'offline', 'short', 'revoke', 'quickSend', 'quickDel', 'bcSend']);
+const CONFIRM = new Set(['vipIssue', 'extend', 'status', 'grant', 'site', 'offline', 'short', 'revoke', 'quickSend', 'quickDel', 'bcSend']);
 
 function confirmText(a) {
   if (a.k === 'extend') return `➕ ${fa(a.amount)} ${UNIT[a.unit] || a.unit} به این اشتراک اضافه شود؟`;
   if (a.k === 'status') return { active: '▶ این اشتراک دوباره فعال شود؟', suspended: '⏸ این اشتراک معلق شود؟ برنامهٔ کاربر قفل می‌شود.', cancelled: '✖ این اشتراک لغو شود؟ روزهای مانده صفر می‌شود.' }[a.status] || 'انجام شود؟';
   if (a.k === 'grant') return `🎁 پلنِ «${a.planName || a.plan}» به این حساب داده شود؟`;
   if (a.k === 'offline') return `${a.gift ? '🎁 گیفت‌کارتِ' : '🔑 کدِ آفلاینِ'} «${a.planTitle}»${a.days ? ` (${fa(a.days)} روز)` : ''} ${a.gift ? 'بی کدِ کامپیوتر' : `برای کامپیوترِ ${a.computer}`}${a.account ? ` و حسابِ ${a.account}` : ''} ساخته شود؟`;
+  if (a.k === 'vipIssue') return 'کد اشتراک برای ' + a.name + '، مدت ' + fa(a.days) + ' روز ساخته شود؟';
   if (a.k === 'short') return `🔢 کدِ ۸ رقمیِ ${fa(a.days)} روزه ساخته شود؟ (مهلت از روزی که در برنامه زده شود)`;
   if (a.k === 'revoke') return `⛔ کدِ آفلاینِ کامپیوترِ ${a.computer} باطل شود؟ (روی کامپیوتری که هرگز آنلاین نشود تا پایانِ مهلتش اثر ندارد)`;
   if (a.k === 'quickSend') return `⚡ این جواب به ${a.label} برود؟\n\n«${a.text}»`;
@@ -505,6 +508,21 @@ export async function handleCallback(tg, tok, chatId, cq) {
       });
       return;
     }
+    if (a.k === 'vipDays' || a.k === 'vipIssue') {
+      if (!/^[1-9][0-9]*$/.test(chatId) || String(cq.from?.id) !== String(chatId) ||
+          (msg.chat.type && msg.chat.type !== 'private') || !a.tenantId || !['shop', 'pump'].includes(a.app)) {
+        await answer('فقط در گفت‌وگوی خصوصی مدیر');
+        return;
+      }
+      if (a.k === 'vipDays') {
+        await answer();
+        const options = [7, 30, 90, 365].map(days => btn(fa(days) + ' روز', {
+          k: 'vipIssue', app: a.app, name: a.name, tenantId: a.tenantId, days,
+        }));
+        await send({ text: a.name + ' · مدت اشتراک', reply_markup: { inline_keyboard: [options.slice(0,2), options.slice(2)] } });
+        return;
+      }
+    }
     if (a.k === 'site' && !a.siteName) a.siteName = (getSite(a.id) || {}).name || '';
     if (CONFIRM.has(a.k) && m[1] === 'a') {
       await answer();
@@ -516,6 +534,15 @@ export async function handleCallback(tg, tok, chatId, cq) {
     // ⛔ دکمهٔ تأیید یک بار: پیش از کار پاک می‌شود ⇒ دو بار زدن دو بار تمدید نمی‌کند
     const all = acts(); delete all[m[2]]; setSetting(ACTS, all);
     await answer('در حالِ انجام…');
+    if (a.k === 'vipIssue') {
+      const pump = a.app === 'pump';
+      const body = { plan: 'custom', days: a.days, expiresInDays: 7, [pump ? 'stationId' : 'shopId']: a.tenantId };
+      const out = await cloudRaw('POST', pump ? '/api/admin/pump/vip-codes' : '/api/admin/vip-codes', { body });
+      const code = String(out?.code ?? '');
+      if (!/^[0-9]{6}$/.test(code)) throw new Error('سرور کد اشتراک معتبر نداد');
+      await send({ text: a.name + ' · ' + fa(a.days) + ' روز\nکد اشتراک  ' + code + '\nمهلت ثبت ۷ روز', protect_content: true });
+      return;
+    }
     if (a.k === 'offline') {
       // ⛔ خودِ کد فقط در تلگرامِ مالک — نه در لاگ، نه در دفترِ ممیزی
       const out = await createOfflineCode({ plan: a.plan, computer: a.computer, gift: a.gift === true, account: a.account, days: a.days, note: 'از رباتِ تلگرام' }, ACTOR);
